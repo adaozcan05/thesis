@@ -18,6 +18,7 @@ function App() {
   const [channelType, setChannelType] = useState(null);
   const [scrollToMessageId, setScrollToMessageId] = useState(null);
   const [channels, setChannels] = useState([]);
+  const [showIntel, setShowIntel] = useState(false);
 
   useEffect(() => {
     setAuthErrorHandler(() => {
@@ -88,6 +89,15 @@ function App() {
           />
         )}
         <div className="header-right">
+          {projectId && (
+            <button
+              className={`intel-toggle-btn ${showIntel ? "active" : ""}`}
+              onClick={() => setShowIntel(!showIntel)}
+              title="Project Intelligence"
+            >
+              AI
+            </button>
+          )}
           {user && <span className="user-email">{user.email}</span>}
           <button className="logout-btn" onClick={handleLogout}>
             Logout
@@ -117,11 +127,21 @@ function App() {
             onScrollComplete={() => setScrollToMessageId(null)}
           />
         </div>
-        <IntelligencePanel
-          projectId={projectId}
-          onCitationClick={(id) => setScrollToMessageId(id)}
-        />
       </div>
+      {showIntel && (
+        <>
+          <div className="intel-overlay" onClick={() => setShowIntel(false)} />
+          <div className="intel-popup">
+            <IntelligencePanel
+              projectId={projectId}
+              onCitationClick={(id) => {
+                setScrollToMessageId(id);
+                setShowIntel(false);
+              }}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }
