@@ -7,7 +7,7 @@ import ChannelTabs from "./components/ChannelTabs";
 import ChannelView from "./components/ChannelView";
 import IntelligencePanel from "./components/IntelligencePanel";
 import SearchBar from "./components/SearchBar";
-import ProfileModal from "./components/ProfileModal";
+import ProfilePage from "./components/ProfileModal";
 import ProjectMembers from "./components/ProjectMembers";
 import "./index.css";
 
@@ -90,6 +90,10 @@ function App() {
     return <AuthPage onLogin={handleLogin} />;
   }
 
+  if (showProfile) {
+    return <ProfilePage user={user} onBack={() => setShowProfile(false)} onLogout={handleLogout} />;
+  }
+
   return (
     <div className="app">
       <header className="app-header">
@@ -122,7 +126,7 @@ function App() {
           {user && (
             <button
               className="profile-btn"
-              onClick={() => openPanel(showProfile ? null : "profile")}
+              onClick={() => openPanel("profile")}
             >
               {user.email}
             </button>
@@ -170,14 +174,6 @@ function App() {
                 openPanel(null);
               }}
             />
-          </div>
-        </>
-      )}
-      {showProfile && (
-        <>
-          <div className="intel-overlay" onClick={() => openPanel(null)} />
-          <div className="profile-popup">
-            <ProfileModal user={user} onClose={() => openPanel(null)} />
           </div>
         </>
       )}
