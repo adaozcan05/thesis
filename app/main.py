@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 
 from dotenv import load_dotenv
 
@@ -7,7 +8,8 @@ load_dotenv()
 
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from fastapi.responses import JSONResponse
+from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import func
@@ -21,23 +23,54 @@ from .auth import (
     get_current_user, get_db,
 )
 
-# --- OpenAI setup (optional — app runs without it, AI chat disabled) ---
+# --- OpenAI setup ---
 _openai_key = os.getenv("OPENAI_API_KEY")
+if not _openai_key:
+    print("ERROR: OPENAI_API_KEY environment variable is required.")
+    print("Set it in .env (use a placeholder to start without AI features).")
+    sys.exit(1)
+
 openai_client = None
-if _openai_key and _openai_key != "your-api-key-here":
+if _openai_key != "your-api-key-here":
     from openai import OpenAI
     openai_client = OpenAI(api_key=_openai_key)
 else:
-    print("WARNING: OPENAI_API_KEY not set. AI chat and Ask features are disabled.")
+    print("INFO: OPENAI_API_KEY is a placeholder. AI features are disabled.")
 
 Base.metadata.create_all(bind=engine)
 
 # --- Rate limiter ---
 limiter = Limiter(key_func=get_remote_address)
 
+
+def _rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    retry_after = getattr(exc, "retry_after", 60)
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "Rate limit exceeded. Please try again later."},
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
 app = FastAPI(title="Project Brain MVP")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+from starlette.middleware.base import BaseHTTPMiddleware
+
+class SafeErrorMiddleware(BaseHTTPMiddleware):
+    """Catch unhandled exceptions to prevent stack trace leaks in responses."""
+    async def dispatch(self, request, call_next):
+        try:
+            return await call_next(request)
+        except Exception:
+            return JSONResponse(
+                status_code=500,
+                content={"detail": "An internal error occurred."},
+            )
+
+app.add_middleware(SafeErrorMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -48,8 +81,29 @@ app.add_middleware(
 )
 
 
-# --- Helper: verify project belongs to current user ---
+# --- Helpers: project authorization ---
 def _get_user_project(project_id: int, user: models.User, db: Session) -> models.Project:
+    """Verify user is owner OR member of this project."""
+    project = db.get(models.Project, project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if project.owner_id == user.id:
+        return project
+    membership = (
+        db.query(models.ProjectMember)
+        .filter(
+            models.ProjectMember.project_id == project_id,
+            models.ProjectMember.user_id == user.id,
+        )
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+def _require_owner(project_id: int, user: models.User, db: Session) -> models.Project:
+    """Verify user is the OWNER of this project."""
     project = db.get(models.Project, project_id)
     if not project or project.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -86,8 +140,19 @@ def login(request: Request, payload: schemas.LoginRequest, db: Session = Depends
 
 
 @app.get("/auth/me", response_model=schemas.UserOut)
-def get_me(current_user: models.User = Depends(get_current_user)):
+@limiter.limit("60/minute")
+def get_me(request: Request, current_user: models.User = Depends(get_current_user)):
     return current_user
+
+
+@app.put("/auth/password")
+@limiter.limit("5/minute")
+def change_password(request: Request, payload: schemas.ChangePasswordRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    current_user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"detail": "Password changed successfully"}
 
 
 # ==================== PROJECTS ====================
@@ -95,7 +160,17 @@ def get_me(current_user: models.User = Depends(get_current_user)):
 @app.get("/projects", response_model=List[schemas.ProjectOut])
 @limiter.limit("60/minute")
 def list_projects(request: Request, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return db.query(models.Project).filter(models.Project.owner_id == current_user.id).all()
+    memberships = (
+        db.query(models.ProjectMember)
+        .filter(models.ProjectMember.user_id == current_user.id)
+        .all()
+    )
+    result = []
+    for m in memberships:
+        project = db.get(models.Project, m.project_id)
+        if project:
+            result.append(schemas.ProjectOut(id=project.id, name=project.name, role=m.role))
+    return result
 
 
 @app.post("/projects", response_model=schemas.ProjectOut)
@@ -103,15 +178,18 @@ def list_projects(request: Request, current_user: models.User = Depends(get_curr
 def create_project(request: Request, payload: schemas.ProjectCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     p = models.Project(name=payload.name, owner_id=current_user.id)
     db.add(p)
+    db.flush()
+    member = models.ProjectMember(project_id=p.id, user_id=current_user.id, role="owner")
+    db.add(member)
     db.commit()
     db.refresh(p)
-    return p
+    return schemas.ProjectOut(id=p.id, name=p.name, role="owner")
 
 
 @app.delete("/projects/{project_id}", status_code=204)
 @limiter.limit("10/minute")
 def delete_project(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    project = _get_user_project(project_id, current_user, db)
+    project = _require_owner(project_id, current_user, db)
     db.delete(project)
     db.commit()
 
@@ -560,3 +638,99 @@ def search_messages(request: Request, project_id: int, q: str, current_user: mod
         )
         for m in results
     ]
+
+
+# ==================== MEMBERS ====================
+
+@app.get("/projects/{project_id}/members", response_model=List[schemas.MemberOut])
+@limiter.limit("60/minute")
+def list_members(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _get_user_project(project_id, current_user, db)
+    members = (
+        db.query(models.ProjectMember)
+        .filter(models.ProjectMember.project_id == project_id)
+        .all()
+    )
+    result = []
+    for m in members:
+        user = db.get(models.User, m.user_id)
+        result.append(schemas.MemberOut(
+            id=m.id, user_id=m.user_id, email=user.email,
+            role=m.role, joined_at=m.joined_at,
+        ))
+    return result
+
+
+@app.post("/projects/{project_id}/members", response_model=schemas.MemberOut)
+@limiter.limit("10/minute")
+def invite_member(request: Request, project_id: int, payload: schemas.MemberInviteRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _require_owner(project_id, current_user, db)
+    target_user = db.query(models.User).filter(models.User.email == payload.email).first()
+    if not target_user:
+        raise HTTPException(status_code=404, detail="No user found with that email")
+    if target_user.id == current_user.id:
+        raise HTTPException(status_code=400, detail="You are already the owner")
+    existing = (
+        db.query(models.ProjectMember)
+        .filter(
+            models.ProjectMember.project_id == project_id,
+            models.ProjectMember.user_id == target_user.id,
+        )
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=409, detail="User is already a member")
+    member = models.ProjectMember(project_id=project_id, user_id=target_user.id, role="member")
+    db.add(member)
+    db.commit()
+    db.refresh(member)
+    return schemas.MemberOut(
+        id=member.id, user_id=target_user.id, email=target_user.email,
+        role=member.role, joined_at=member.joined_at,
+    )
+
+
+@app.delete("/projects/{project_id}/members/{member_id}", status_code=204)
+@limiter.limit("10/minute")
+def remove_member(request: Request, project_id: int, member_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _require_owner(project_id, current_user, db)
+    member = (
+        db.query(models.ProjectMember)
+        .filter(
+            models.ProjectMember.id == member_id,
+            models.ProjectMember.project_id == project_id,
+        )
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=404, detail="Member not found")
+    if member.role == "owner":
+        raise HTTPException(status_code=400, detail="Cannot remove the project owner")
+    db.delete(member)
+    db.commit()
+
+
+# ==================== STARTUP ====================
+
+@app.on_event("startup")
+def backfill_memberships():
+    """Create ProjectMember rows for existing projects that don't have them."""
+    db = SessionLocal()
+    try:
+        projects = db.query(models.Project).all()
+        for p in projects:
+            if p.owner_id is None:
+                continue
+            existing = (
+                db.query(models.ProjectMember)
+                .filter(
+                    models.ProjectMember.project_id == p.id,
+                    models.ProjectMember.user_id == p.owner_id,
+                )
+                .first()
+            )
+            if not existing:
+                db.add(models.ProjectMember(project_id=p.id, user_id=p.owner_id, role="owner"))
+        db.commit()
+    finally:
+        db.close()

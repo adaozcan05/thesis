@@ -7,18 +7,23 @@ import ChannelTabs from "./components/ChannelTabs";
 import ChannelView from "./components/ChannelView";
 import IntelligencePanel from "./components/IntelligencePanel";
 import SearchBar from "./components/SearchBar";
+import ProfileModal from "./components/ProfileModal";
+import ProjectMembers from "./components/ProjectMembers";
 import "./index.css";
 
 function App() {
   const [loggedIn, setLoggedIn] = useState(api.isLoggedIn());
   const [user, setUser] = useState(null);
   const [projectId, setProjectId] = useState(null);
+  const [projectRole, setProjectRole] = useState(null);
   const [threadId, setThreadId] = useState(null);
   const [channelId, setChannelId] = useState(null);
   const [channelType, setChannelType] = useState(null);
   const [scrollToMessageId, setScrollToMessageId] = useState(null);
   const [channels, setChannels] = useState([]);
   const [showIntel, setShowIntel] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
 
   useEffect(() => {
     setAuthErrorHandler(() => {
@@ -47,8 +52,9 @@ function App() {
     setChannelId(null);
   };
 
-  const handleSelectProject = (id) => {
+  const handleSelectProject = (id, role) => {
     setProjectId(id);
+    setProjectRole(role || "owner");
     setThreadId(null);
     setChannelId(null);
     setChannelType(null);
@@ -74,6 +80,12 @@ function App() {
     setScrollToMessageId(messageId);
   };
 
+  const openPanel = (panel) => {
+    setShowIntel(panel === "intel");
+    setShowProfile(panel === "profile");
+    setShowMembers(panel === "members");
+  };
+
   if (!loggedIn) {
     return <AuthPage onLogin={handleLogin} />;
   }
@@ -91,21 +103,40 @@ function App() {
         <div className="header-right">
           {projectId && (
             <button
+              className={`members-toggle-btn ${showMembers ? "active" : ""}`}
+              onClick={() => openPanel(showMembers ? null : "members")}
+              title="Project Members"
+            >
+              Members
+            </button>
+          )}
+          {projectId && (
+            <button
               className={`intel-toggle-btn ${showIntel ? "active" : ""}`}
-              onClick={() => setShowIntel(!showIntel)}
+              onClick={() => openPanel(showIntel ? null : "intel")}
               title="Project Intelligence"
             >
               AI
             </button>
           )}
-          {user && <span className="user-email">{user.email}</span>}
+          {user && (
+            <button
+              className="profile-btn"
+              onClick={() => openPanel(showProfile ? null : "profile")}
+            >
+              {user.email}
+            </button>
+          )}
           <button className="logout-btn" onClick={handleLogout}>
             Logout
           </button>
         </div>
       </header>
       <div className="app-body">
-        <ProjectList selected={projectId} onSelect={handleSelectProject} />
+        <ProjectList
+          selected={projectId}
+          onSelect={handleSelectProject}
+        />
         <ThreadList
           projectId={projectId}
           selected={threadId}
@@ -130,15 +161,31 @@ function App() {
       </div>
       {showIntel && (
         <>
-          <div className="intel-overlay" onClick={() => setShowIntel(false)} />
+          <div className="intel-overlay" onClick={() => openPanel(null)} />
           <div className="intel-popup">
             <IntelligencePanel
               projectId={projectId}
               onCitationClick={(id) => {
                 setScrollToMessageId(id);
-                setShowIntel(false);
+                openPanel(null);
               }}
             />
+          </div>
+        </>
+      )}
+      {showProfile && (
+        <>
+          <div className="intel-overlay" onClick={() => openPanel(null)} />
+          <div className="profile-popup">
+            <ProfileModal user={user} onClose={() => openPanel(null)} />
+          </div>
+        </>
+      )}
+      {showMembers && projectId && (
+        <>
+          <div className="intel-overlay" onClick={() => openPanel(null)} />
+          <div className="members-popup">
+            <ProjectMembers projectId={projectId} userRole={projectRole} />
           </div>
         </>
       )}

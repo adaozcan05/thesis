@@ -49,6 +49,15 @@ class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(..., min_length=1, max_length=2_000)
 
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+class MemberInviteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: EmailStr
+
 
 # --- Response Schemas ---
 
@@ -56,6 +65,7 @@ class ProjectOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     name: str
+    role: str = "owner"
 
 class ThreadOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -121,3 +131,11 @@ class SearchResultOut(BaseModel):
 class AskResponse(BaseModel):
     answer: str
     citations: list[int]
+
+class MemberOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    email: str
+    role: str
+    joined_at: datetime

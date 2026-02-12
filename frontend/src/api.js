@@ -56,6 +56,11 @@ export const api = {
   },
   getMe: () => request("/auth/me"),
   isLoggedIn: () => !!_token,
+  changePassword: (currentPassword, newPassword) =>
+    request("/auth/password", {
+      method: "PUT",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
 
   // Projects
   listProjects: () => request("/projects"),
@@ -107,4 +112,14 @@ export const api = {
   // Search
   searchMessages: (projectId, query) =>
     request(`/projects/${projectId}/search?q=${encodeURIComponent(query)}`),
+
+  // Members
+  listMembers: (projectId) => request(`/projects/${projectId}/members`),
+  inviteMember: (projectId, email) =>
+    request(`/projects/${projectId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  removeMember: (projectId, memberId) =>
+    request(`/projects/${projectId}/members/${memberId}`, { method: "DELETE" }),
 };

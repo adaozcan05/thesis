@@ -23,7 +23,7 @@ export default function ProjectList({ selected, onSelect }) {
       const p = await api.createProject(name.trim());
       setProjects((prev) => [...prev, p]);
       setName("");
-      onSelect(p.id);
+      onSelect(p.id, "owner");
     } catch (err) {
       setError(err.message);
     }
@@ -55,16 +55,19 @@ export default function ProjectList({ selected, onSelect }) {
             <li
               key={p.id}
               className={p.id === selected ? "active" : ""}
-              onClick={() => onSelect(p.id)}
+              onClick={() => onSelect(p.id, p.role)}
             >
               <span className="item-name">{p.name}</span>
-              <button
-                className="delete-btn"
-                onClick={(e) => handleDelete(e, p.id)}
-                title="Delete project"
-              >
-                x
-              </button>
+              {p.role === "member" && <span className="member-badge">member</span>}
+              {p.role === "owner" && (
+                <button
+                  className="delete-btn"
+                  onClick={(e) => handleDelete(e, p.id)}
+                  title="Delete project"
+                >
+                  x
+                </button>
+              )}
             </li>
           ))}
         </ul>
