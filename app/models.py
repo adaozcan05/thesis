@@ -3,11 +3,22 @@ from sqlalchemy.orm import relationship
 from datetime import datetime
 from .db import Base
 
+class User(Base):
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String(255), unique=True, index=True, nullable=False)
+    password_hash = Column(String(255), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    projects = relationship("Project", back_populates="owner", cascade="all, delete-orphan")
+
 class Project(Base):
     __tablename__ = "projects"
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(200), nullable=False)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
 
+    owner = relationship("User", back_populates="projects")
     threads = relationship("Thread", back_populates="project", cascade="all, delete-orphan")
 
 class Thread(Base):
@@ -17,13 +28,37 @@ class Thread(Base):
     title = Column(String(200), nullable=False)
 
     project = relationship("Project", back_populates="threads")
-    messages = relationship("Message", back_populates="thread", cascade="all, delete-orphan")
+    channels = relationship("Channel", back_populates="thread", cascade="all, delete-orphan")
+
+class Channel(Base):
+    __tablename__ = "channels"
+    id = Column(Integer, primary_key=True, index=True)
+    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String(200), nullable=False)
+    type = Column(String(20), nullable=False)  # "ai_chat" or "note"
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    thread = relationship("Thread", back_populates="channels")
+    messages = relationship("Message", back_populates="channel", cascade="all, delete-orphan")
 
 class Message(Base):
     __tablename__ = "messages"
     id = Column(Integer, primary_key=True, index=True)
-    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="CASCADE"), nullable=False)
+    channel_id = Column(Integer, ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
+    role = Column(String(20), nullable=False, default="user")  # "user" or "assistant"
     content = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    thread = relationship("Thread", back_populates="messages")
+    channel = relationship("Channel", back_populates="messages")
+
+class Insight(Base):
+    __tablename__ = "insights"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    type = Column(String(20), nullable=False)  # "decision", "open_question", "key_fact"
+    content = Column(Text, nullable=False)
+    source_message_id = Column(Integer, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    project = relationship("Project")
+    source_message = relationship("Message")
