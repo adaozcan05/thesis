@@ -1,14 +1,17 @@
 import json
 import os
 import sys
+from datetime import datetime
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import FastAPI, Depends, HTTPException, Request
+import uuid
+
+from fastapi import FastAPI, Depends, HTTPException, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
@@ -186,6 +189,16 @@ def create_project(request: Request, payload: schemas.ProjectCreate, current_use
     return schemas.ProjectOut(id=p.id, name=p.name, role="owner")
 
 
+@app.patch("/projects/{project_id}", response_model=schemas.ProjectOut)
+@limiter.limit("20/minute")
+def rename_project(request: Request, project_id: int, payload: schemas.ProjectRename, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = _require_owner(project_id, current_user, db)
+    project.name = payload.name
+    db.commit()
+    db.refresh(project)
+    return schemas.ProjectOut(id=project.id, name=project.name, role="owner")
+
+
 @app.delete("/projects/{project_id}", status_code=204)
 @limiter.limit("10/minute")
 def delete_project(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -221,6 +234,19 @@ def create_thread(request: Request, project_id: int, payload: schemas.ThreadCrea
     return t
 
 
+@app.patch("/threads/{thread_id}", response_model=schemas.ThreadOut)
+@limiter.limit("20/minute")
+def rename_thread(request: Request, thread_id: int, payload: schemas.ThreadRename, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    thread = db.get(models.Thread, thread_id)
+    if not thread:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    _get_user_project(thread.project_id, current_user, db)
+    thread.title = payload.title
+    db.commit()
+    db.refresh(thread)
+    return thread
+
+
 @app.delete("/threads/{thread_id}", status_code=204)
 @limiter.limit("10/minute")
 def delete_thread(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -230,6 +256,45 @@ def delete_thread(request: Request, thread_id: int, current_user: models.User = 
     _get_user_project(thread.project_id, current_user, db)
     db.delete(thread)
     db.commit()
+
+
+@app.post("/threads/{thread_id}/summarize", response_model=schemas.ThreadSummaryResponse)
+@limiter.limit("10/minute")
+def summarize_thread(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    thread = db.get(models.Thread, thread_id)
+    if not thread:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    _get_user_project(thread.project_id, current_user, db)
+    if not openai_client:
+        raise HTTPException(status_code=503, detail="AI features are disabled")
+    channels = db.query(models.Channel).filter(models.Channel.thread_id == thread_id).all()
+    documents = db.query(models.Document).filter(models.Document.thread_id == thread_id).all()
+    sticky_notes = db.query(models.StickyNote).filter(models.StickyNote.thread_id == thread_id).all()
+    tasks = db.query(models.Task).filter(models.Task.thread_id == thread_id).all()
+    context_parts = [f"Thread: {thread.title}"]
+    for ch in channels:
+        msgs = db.query(models.Message).filter(models.Message.channel_id == ch.id).order_by(models.Message.created_at.desc()).limit(20).all()
+        if msgs:
+            context_parts.append(f"\nChat '{ch.name}':")
+            for m in reversed(msgs):
+                context_parts.append(f"  [{m.role}]: {m.content[:200]}")
+    for doc in documents:
+        context_parts.append(f"\nDocument '{doc.title}': {doc.content[:300]}")
+    for note in sticky_notes:
+        context_parts.append(f"\nSticky note: {note.content[:200]}")
+    for task in tasks:
+        status = "done" if task.done else "pending"
+        context_parts.append(f"\nTask [{status}]: {task.title}")
+    context = "\n".join(context_parts)
+    resp = openai_client.chat.completions.create(
+        model="gpt-4.1-mini",
+        messages=[
+            {"role": "system", "content": "Summarize this project thread concisely. Include key points, decisions, and status. Keep it under 200 words."},
+            {"role": "user", "content": context},
+        ],
+        max_tokens=400,
+    )
+    return schemas.ThreadSummaryResponse(summary=resp.choices[0].message.content)
 
 
 # ==================== CHANNELS ====================
@@ -273,6 +338,19 @@ def create_channel(request: Request, thread_id: int, payload: schemas.ChannelCre
     return ch
 
 
+@app.patch("/channels/{channel_id}", response_model=schemas.ChannelOut)
+@limiter.limit("20/minute")
+def rename_channel(request: Request, channel_id: int, payload: schemas.ChannelRename, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    channel = db.get(models.Channel, channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _get_user_project(channel.thread.project_id, current_user, db)
+    channel.name = payload.name
+    db.commit()
+    db.refresh(channel)
+    return channel
+
+
 @app.delete("/channels/{channel_id}", status_code=204)
 @limiter.limit("10/minute")
 def delete_channel(request: Request, channel_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -288,17 +366,19 @@ def delete_channel(request: Request, channel_id: int, current_user: models.User 
 
 @app.get("/channels/{channel_id}/messages", response_model=List[schemas.MessageOut])
 @limiter.limit("60/minute")
-def list_messages(request: Request, channel_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_messages(request: Request, channel_id: int, limit: int = 50, before: int | None = None, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     channel = db.get(models.Channel, channel_id)
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")
     _get_user_project(channel.thread.project_id, current_user, db)
-    return (
-        db.query(models.Message)
-        .filter(models.Message.channel_id == channel_id)
-        .order_by(models.Message.created_at.asc())
-        .all()
-    )
+    limit = min(limit, 100)
+    query = db.query(models.Message).filter(models.Message.channel_id == channel_id)
+    if before:
+        query = query.filter(models.Message.id < before)
+    # Get latest N messages (order desc, then reverse)
+    msgs = query.order_by(models.Message.id.desc()).limit(limit).all()
+    msgs.reverse()
+    return msgs
 
 
 @app.post("/channels/{channel_id}/messages", response_model=List[schemas.MessageOut])
@@ -402,6 +482,211 @@ def create_message(request: Request, channel_id: int, payload: schemas.MessageCr
     _extract_insights(project_id, db)
 
     return result
+
+
+@app.patch("/messages/{message_id}", response_model=schemas.MessageOut)
+@limiter.limit("30/minute")
+def edit_message(request: Request, message_id: int, payload: schemas.MessageEdit, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg = db.get(models.Message, message_id)
+    if not msg:
+        raise HTTPException(status_code=404, detail="Message not found")
+    channel = db.get(models.Channel, msg.channel_id)
+    _get_user_project(channel.thread.project_id, current_user, db)
+    if msg.role != "user":
+        raise HTTPException(status_code=403, detail="Can only edit your own messages")
+    msg.content = payload.content
+    db.commit()
+    db.refresh(msg)
+    return msg
+
+
+@app.delete("/messages/{message_id}", status_code=204)
+@limiter.limit("30/minute")
+def delete_message(request: Request, message_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg = db.get(models.Message, message_id)
+    if not msg:
+        raise HTTPException(status_code=404, detail="Message not found")
+    channel = db.get(models.Channel, msg.channel_id)
+    _get_user_project(channel.thread.project_id, current_user, db)
+    db.delete(msg)
+    db.commit()
+
+
+@app.post("/channels/{channel_id}/messages/stream")
+@limiter.limit("30/minute")
+def create_message_stream(request: Request, channel_id: int, payload: schemas.MessageCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    channel = db.get(models.Channel, channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _get_user_project(channel.thread.project_id, current_user, db)
+
+    if channel.type != "ai_chat":
+        raise HTTPException(status_code=400, detail="Streaming only for AI chat channels")
+
+    # Save user message
+    user_msg = models.Message(channel_id=channel_id, role="user", content=payload.content)
+    db.add(user_msg)
+    db.commit()
+    db.refresh(user_msg)
+
+    if not openai_client:
+        ai_msg = models.Message(
+            channel_id=channel_id, role="assistant",
+            content="AI is disabled. Set OPENAI_API_KEY in .env to enable.",
+        )
+        db.add(ai_msg)
+        db.commit()
+        db.refresh(ai_msg)
+
+        def no_ai_stream():
+            yield f"data: {json.dumps({'type': 'user_msg', 'message': schemas.MessageOut.model_validate(user_msg).model_dump(mode='json')})}\n\n"
+            yield f"data: {json.dumps({'type': 'ai_msg', 'message': schemas.MessageOut.model_validate(ai_msg).model_dump(mode='json')})}\n\n"
+            yield "data: {\"type\": \"done\"}\n\n"
+
+        return StreamingResponse(no_ai_stream(), media_type="text/event-stream")
+
+    # Build shared context
+    project_id = channel.thread.project_id
+    project_threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    context_parts = []
+    for t in project_threads:
+        thread_channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        for ch in thread_channels:
+            if ch.id == channel_id:
+                continue
+            ch_messages = (
+                db.query(models.Message)
+                .filter(models.Message.channel_id == ch.id)
+                .order_by(models.Message.created_at.asc())
+                .limit(50)
+                .all()
+            )
+            if ch_messages:
+                ch_type = "Notes" if ch.type == "note" else "AI Chat"
+                label = f"{t.title} > {ch_type}: {ch.name}"
+                context_parts.append(f"\n--- {label} ---")
+                for m in ch_messages:
+                    context_parts.append(f"[{m.role}] {m.content}")
+
+    shared_context = "\n".join(context_parts) if context_parts else ""
+    system_prompt = (
+        "You are a helpful project assistant embedded in a collaborative workspace. "
+        "You have access to shared context from ALL threads and channels in this project.\n"
+    )
+    if shared_context:
+        system_prompt += f"\nProject-wide context:\n{shared_context}\n"
+    system_prompt += "\nRespond helpfully and concisely."
+
+    chat_history = (
+        db.query(models.Message)
+        .filter(models.Message.channel_id == channel_id)
+        .order_by(models.Message.created_at.asc())
+        .all()
+    )
+    openai_messages = [{"role": "system", "content": system_prompt}]
+    for m in chat_history:
+        openai_messages.append({"role": m.role, "content": m.content})
+
+    def stream_response():
+        yield f"data: {json.dumps({'type': 'user_msg', 'message': schemas.MessageOut.model_validate(user_msg).model_dump(mode='json')})}\n\n"
+
+        full_content = ""
+        try:
+            stream = openai_client.chat.completions.create(
+                model="gpt-4.1-mini",
+                messages=openai_messages,
+                stream=True,
+            )
+            for chunk in stream:
+                delta = chunk.choices[0].delta
+                if delta.content:
+                    full_content += delta.content
+                    yield f"data: {json.dumps({'type': 'chunk', 'content': delta.content})}\n\n"
+        except Exception:
+            full_content = "Sorry, I encountered an error. Please try again."
+            yield f"data: {json.dumps({'type': 'chunk', 'content': full_content})}\n\n"
+
+        # Save the complete AI message
+        ai_msg = models.Message(channel_id=channel_id, role="assistant", content=full_content)
+        db.add(ai_msg)
+        db.commit()
+        db.refresh(ai_msg)
+
+        yield f"data: {json.dumps({'type': 'ai_msg', 'message': schemas.MessageOut.model_validate(ai_msg).model_dump(mode='json')})}\n\n"
+        yield "data: {\"type\": \"done\"}\n\n"
+
+        # Extract insights after streaming completes
+        _extract_insights(project_id, db)
+
+    return StreamingResponse(stream_response(), media_type="text/event-stream")
+
+
+# ==================== ATTACHMENTS ====================
+
+UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+ALLOWED_TYPES = {
+    "image/jpeg", "image/png", "image/gif", "image/webp",
+    "application/pdf", "text/plain", "text/csv",
+    "application/json", "application/zip",
+}
+
+
+@app.post("/channels/{channel_id}/upload", response_model=schemas.AttachmentOut)
+@limiter.limit("20/minute")
+async def upload_file(request: Request, channel_id: int, file: UploadFile = File(...), current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    channel = db.get(models.Channel, channel_id)
+    if not channel:
+        raise HTTPException(status_code=404, detail="Channel not found")
+    _get_user_project(channel.thread.project_id, current_user, db)
+
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(status_code=400, detail=f"File type not allowed: {file.content_type}")
+
+    contents = await file.read()
+    if len(contents) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=400, detail="File too large (max 10MB)")
+
+    # Create a user message for the attachment
+    user_msg = models.Message(channel_id=channel_id, role="user", content=f"[Attached: {file.filename}]")
+    db.add(user_msg)
+    db.flush()
+
+    # Save file
+    ext = os.path.splitext(file.filename)[1] if file.filename else ""
+    stored_name = f"{uuid.uuid4().hex}{ext}"
+    file_path = os.path.join(UPLOAD_DIR, stored_name)
+    with open(file_path, "wb") as f:
+        f.write(contents)
+
+    attachment = models.Attachment(
+        message_id=user_msg.id,
+        filename=file.filename or "unnamed",
+        content_type=file.content_type or "application/octet-stream",
+        size=len(contents),
+        storage_path=stored_name,
+    )
+    db.add(attachment)
+    db.commit()
+    db.refresh(attachment)
+    return attachment
+
+
+@app.get("/attachments/{attachment_id}")
+@limiter.limit("60/minute")
+def download_attachment(request: Request, attachment_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    attachment = db.get(models.Attachment, attachment_id)
+    if not attachment:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    msg = db.get(models.Message, attachment.message_id)
+    channel = db.get(models.Channel, msg.channel_id)
+    _get_user_project(channel.thread.project_id, current_user, db)
+
+    file_path = os.path.join(UPLOAD_DIR, attachment.storage_path)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File not found on disk")
+    return FileResponse(file_path, filename=attachment.filename, media_type=attachment.content_type)
 
 
 # ==================== INSIGHTS (Auto-Extraction) ====================
@@ -640,6 +925,91 @@ def search_messages(request: Request, project_id: int, q: str, current_user: mod
     ]
 
 
+# ==================== ACTIVITY FEED ====================
+
+@app.get("/projects/{project_id}/activity", response_model=List[schemas.ActivityItem])
+@limiter.limit("30/minute")
+def get_activity(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _get_user_project(project_id, current_user, db)
+    thread_ids = db.query(models.Thread.id).filter(models.Thread.project_id == project_id).subquery()
+    channel_ids = db.query(models.Channel.id).filter(models.Channel.thread_id.in_(thread_ids)).subquery()
+    recent = (
+        db.query(models.Message)
+        .filter(models.Message.channel_id.in_(channel_ids))
+        .order_by(models.Message.created_at.desc())
+        .limit(30)
+        .all()
+    )
+    result = []
+    for m in recent:
+        channel = db.get(models.Channel, m.channel_id)
+        thread = db.get(models.Thread, channel.thread_id)
+        result.append(schemas.ActivityItem(
+            id=m.id,
+            channel_id=m.channel_id,
+            channel_name=channel.name,
+            thread_title=thread.title,
+            role=m.role,
+            content=m.content[:200],
+            created_at=m.created_at,
+        ))
+    return result
+
+
+# ==================== EXPORT ====================
+
+@app.get("/projects/{project_id}/export")
+@limiter.limit("5/minute")
+def export_project(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project = _get_user_project(project_id, current_user, db)
+    threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+
+    export_data = {
+        "project": {"id": project.id, "name": project.name},
+        "exported_at": datetime.utcnow().isoformat(),
+        "threads": [],
+    }
+
+    for t in threads:
+        thread_data = {"id": t.id, "title": t.title, "channels": []}
+        channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        for ch in channels:
+            messages = (
+                db.query(models.Message)
+                .filter(models.Message.channel_id == ch.id)
+                .order_by(models.Message.created_at.asc())
+                .all()
+            )
+            channel_data = {
+                "id": ch.id,
+                "name": ch.name,
+                "type": ch.type,
+                "messages": [
+                    {
+                        "id": m.id,
+                        "role": m.role,
+                        "content": m.content,
+                        "created_at": m.created_at.isoformat(),
+                    }
+                    for m in messages
+                ],
+            }
+            thread_data["channels"].append(channel_data)
+        export_data["threads"].append(thread_data)
+
+    # Add insights
+    insights = db.query(models.Insight).filter(models.Insight.project_id == project_id).all()
+    export_data["insights"] = [
+        {"type": i.type, "content": i.content, "created_at": i.created_at.isoformat()}
+        for i in insights
+    ]
+
+    return JSONResponse(
+        content=export_data,
+        headers={"Content-Disposition": f'attachment; filename="project-{project.id}-export.json"'},
+    )
+
+
 # ==================== MEMBERS ====================
 
 @app.get("/projects/{project_id}/members", response_model=List[schemas.MemberOut])
@@ -707,6 +1077,227 @@ def remove_member(request: Request, project_id: int, member_id: int, current_use
     if member.role == "owner":
         raise HTTPException(status_code=400, detail="Cannot remove the project owner")
     db.delete(member)
+    db.commit()
+
+
+# ==================== DASHBOARD STATS ====================
+
+@app.get("/dashboard/stats", response_model=schemas.DashboardStats)
+@limiter.limit("60/minute")
+def get_dashboard_stats(request: Request, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project_ids = [
+        m.project_id for m in
+        db.query(models.ProjectMember.project_id)
+        .filter(models.ProjectMember.user_id == current_user.id)
+        .all()
+    ]
+    if not project_ids:
+        return schemas.DashboardStats()
+    total_threads = db.query(func.count(models.Thread.id)).filter(models.Thread.project_id.in_(project_ids)).scalar()
+    thread_ids = [t.id for t in db.query(models.Thread.id).filter(models.Thread.project_id.in_(project_ids)).all()]
+    total_messages = 0
+    total_tasks = 0
+    tasks_done = 0
+    if thread_ids:
+        channel_ids = [c.id for c in db.query(models.Channel.id).filter(models.Channel.thread_id.in_(thread_ids)).all()]
+        if channel_ids:
+            total_messages = db.query(func.count(models.Message.id)).filter(models.Message.channel_id.in_(channel_ids)).scalar()
+        total_tasks = db.query(func.count(models.Task.id)).filter(models.Task.thread_id.in_(thread_ids)).scalar()
+        tasks_done = db.query(func.count(models.Task.id)).filter(models.Task.thread_id.in_(thread_ids), models.Task.done == True).scalar()
+    return schemas.DashboardStats(
+        total_projects=len(project_ids),
+        total_threads=total_threads,
+        total_messages=total_messages,
+        total_tasks=total_tasks,
+        tasks_done=tasks_done,
+    )
+
+
+# ==================== BOARD ====================
+
+@app.get("/projects/{project_id}/board", response_model=schemas.BoardOut)
+@limiter.limit("60/minute")
+def get_board(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _get_user_project(project_id, current_user, db)
+    threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    result = []
+    for t in threads:
+        channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        chats = []
+        for ch in channels:
+            count = db.query(func.count(models.Message.id)).filter(models.Message.channel_id == ch.id).scalar()
+            last_msg = (
+                db.query(models.Message.content)
+                .filter(models.Message.channel_id == ch.id)
+                .order_by(models.Message.created_at.desc())
+                .first()
+            )
+            chats.append(schemas.ChannelDetailOut(
+                id=ch.id, thread_id=ch.thread_id, name=ch.name, type=ch.type,
+                message_count=count,
+                last_message=last_msg[0][:100] if last_msg else None,
+            ))
+        documents = db.query(models.Document).filter(models.Document.thread_id == t.id).order_by(models.Document.position).all()
+        sticky_notes = db.query(models.StickyNote).filter(models.StickyNote.thread_id == t.id).order_by(models.StickyNote.position).all()
+        raw_tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).order_by(models.Task.position).all()
+        task_outs = []
+        for task in raw_tasks:
+            email = task.assignee.email if task.assignee else None
+            task_outs.append(schemas.TaskOut(
+                **{c.name: getattr(task, c.name) for c in task.__table__.columns},
+                assignee_email=email,
+            ))
+        result.append(schemas.BoardThreadOut(
+            id=t.id, title=t.title,
+            chats=chats, documents=documents,
+            sticky_notes=sticky_notes, tasks=task_outs,
+        ))
+    return schemas.BoardOut(threads=result)
+
+
+# ==================== STICKY NOTES ====================
+
+@app.post("/threads/{thread_id}/sticky-notes", response_model=schemas.StickyNoteOut)
+@limiter.limit("30/minute")
+def create_sticky_note(request: Request, thread_id: int, payload: schemas.StickyNoteCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    thread = db.get(models.Thread, thread_id)
+    if not thread:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    _get_user_project(thread.project_id, current_user, db)
+    note = models.StickyNote(thread_id=thread_id, content=payload.content, color=payload.color)
+    db.add(note)
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@app.patch("/sticky-notes/{note_id}", response_model=schemas.StickyNoteOut)
+@limiter.limit("30/minute")
+def update_sticky_note(request: Request, note_id: int, payload: schemas.StickyNoteUpdate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    note = db.get(models.StickyNote, note_id)
+    if not note:
+        raise HTTPException(status_code=404, detail="Sticky note not found")
+    _get_user_project(note.thread.project_id, current_user, db)
+    if payload.content is not None:
+        note.content = payload.content
+    if payload.color is not None:
+        note.color = payload.color
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@app.delete("/sticky-notes/{note_id}", status_code=204)
+@limiter.limit("30/minute")
+def delete_sticky_note(request: Request, note_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    note = db.get(models.StickyNote, note_id)
+    if not note:
+        raise HTTPException(status_code=404, detail="Sticky note not found")
+    _get_user_project(note.thread.project_id, current_user, db)
+    db.delete(note)
+    db.commit()
+
+
+# ==================== TASKS ====================
+
+@app.post("/threads/{thread_id}/tasks", response_model=schemas.TaskOut)
+@limiter.limit("30/minute")
+def create_task(request: Request, thread_id: int, payload: schemas.TaskCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    thread = db.get(models.Thread, thread_id)
+    if not thread:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    _get_user_project(thread.project_id, current_user, db)
+    task = models.Task(thread_id=thread_id, title=payload.title, due_date=payload.due_date, assignee_id=payload.assignee_id)
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+    email = task.assignee.email if task.assignee else None
+    return schemas.TaskOut(**{c.name: getattr(task, c.name) for c in task.__table__.columns}, assignee_email=email)
+
+
+@app.patch("/tasks/{task_id}", response_model=schemas.TaskOut)
+@limiter.limit("30/minute")
+def update_task(request: Request, task_id: int, payload: schemas.TaskUpdate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    task = db.get(models.Task, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    _get_user_project(task.thread.project_id, current_user, db)
+    if payload.title is not None:
+        task.title = payload.title
+    if payload.done is not None:
+        task.done = payload.done
+    if payload.due_date is not None:
+        task.due_date = payload.due_date
+    if payload.assignee_id is not None:
+        task.assignee_id = payload.assignee_id
+    db.commit()
+    db.refresh(task)
+    email = task.assignee.email if task.assignee else None
+    return schemas.TaskOut(**{c.name: getattr(task, c.name) for c in task.__table__.columns}, assignee_email=email)
+
+
+@app.delete("/tasks/{task_id}", status_code=204)
+@limiter.limit("30/minute")
+def delete_task(request: Request, task_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    task = db.get(models.Task, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    _get_user_project(task.thread.project_id, current_user, db)
+    db.delete(task)
+    db.commit()
+
+
+# ==================== DOCUMENTS ====================
+
+@app.post("/threads/{thread_id}/documents", response_model=schemas.DocumentOut)
+@limiter.limit("30/minute")
+def create_document(request: Request, thread_id: int, payload: schemas.DocumentCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    thread = db.get(models.Thread, thread_id)
+    if not thread:
+        raise HTTPException(status_code=404, detail="Thread not found")
+    _get_user_project(thread.project_id, current_user, db)
+    doc = models.Document(thread_id=thread_id, title=payload.title)
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+@app.get("/documents/{document_id}", response_model=schemas.DocumentOut)
+@limiter.limit("60/minute")
+def get_document(request: Request, document_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    doc = db.get(models.Document, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    _get_user_project(doc.thread.project_id, current_user, db)
+    return doc
+
+
+@app.patch("/documents/{document_id}", response_model=schemas.DocumentOut)
+@limiter.limit("60/minute")
+def update_document(request: Request, document_id: int, payload: schemas.DocumentUpdate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    doc = db.get(models.Document, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    _get_user_project(doc.thread.project_id, current_user, db)
+    if payload.title is not None:
+        doc.title = payload.title
+    if payload.content is not None:
+        doc.content = payload.content
+    doc.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+@app.delete("/documents/{document_id}", status_code=204)
+@limiter.limit("30/minute")
+def delete_document(request: Request, document_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    doc = db.get(models.Document, document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    _get_user_project(doc.thread.project_id, current_user, db)
+    db.delete(doc)
     db.commit()
 
 

@@ -66,6 +66,8 @@ export const api = {
   listProjects: () => request("/projects"),
   createProject: (name) =>
     request("/projects", { method: "POST", body: JSON.stringify({ name }) }),
+  renameProject: (id, name) =>
+    request(`/projects/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   deleteProject: (id) =>
     request(`/projects/${id}`, { method: "DELETE" }),
 
@@ -76,6 +78,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ title }),
     }),
+  renameThread: (id, title) =>
+    request(`/threads/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
   deleteThread: (id) =>
     request(`/threads/${id}`, { method: "DELETE" }),
 
@@ -86,16 +90,94 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name, type }),
     }),
+  renameChannel: (id, name) =>
+    request(`/channels/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   deleteChannel: (id) =>
     request(`/channels/${id}`, { method: "DELETE" }),
 
   // Messages
-  listMessages: (channelId) => request(`/channels/${channelId}/messages`),
+  listMessages: (channelId, { limit, before } = {}) => {
+    const params = new URLSearchParams();
+    if (limit) params.set("limit", limit);
+    if (before) params.set("before", before);
+    const qs = params.toString();
+    return request(`/channels/${channelId}/messages${qs ? `?${qs}` : ""}`);
+  },
   createMessage: (channelId, content) =>
     request(`/channels/${channelId}/messages`, {
       method: "POST",
       body: JSON.stringify({ content }),
     }),
+  editMessage: (id, content) =>
+    request(`/messages/${id}`, { method: "PATCH", body: JSON.stringify({ content }) }),
+  deleteMessage: (id) =>
+    request(`/messages/${id}`, { method: "DELETE" }),
+  streamMessage: async (channelId, content, onChunk) => {
+    const headers = { "Content-Type": "application/json" };
+    if (_token) headers["Authorization"] = `Bearer ${_token}`;
+    const res = await fetch(`${BASE}/channels/${channelId}/messages/stream`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ content }),
+    });
+    if (res.status === 401) {
+      _token = null;
+      localStorage.removeItem("token");
+      _onAuthError?.();
+      throw new Error("Session expired. Please log in again.");
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Request failed" }));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let result = { userMsg: null, aiMsg: null };
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        const data = JSON.parse(line.slice(6));
+        if (data.type === "user_msg") result.userMsg = data.message;
+        else if (data.type === "chunk") onChunk(data.content);
+        else if (data.type === "ai_msg") result.aiMsg = data.message;
+      }
+    }
+    return result;
+  },
+
+  // Attachments
+  uploadFile: async (channelId, file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const headers = {};
+    if (_token) headers["Authorization"] = `Bearer ${_token}`;
+    const res = await fetch(`${BASE}/channels/${channelId}/upload`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    if (res.status === 401) {
+      _token = null;
+      localStorage.removeItem("token");
+      _onAuthError?.();
+      throw new Error("Session expired. Please log in again.");
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Upload failed" }));
+      throw new Error(err.detail || `HTTP ${res.status}`);
+    }
+    return res.json();
+  },
+  getAttachmentUrl: (attachmentId) => `${BASE}/attachments/${attachmentId}`,
+
+  // Activity
+  getActivity: (projectId) => request(`/projects/${projectId}/activity`),
 
   // Insights
   getInsights: (projectId) => request(`/projects/${projectId}/insights`),
@@ -108,6 +190,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ question }),
     }),
+
+  // Export
+  exportProject: async (projectId) => {
+    const headers = {};
+    if (_token) headers["Authorization"] = `Bearer ${_token}`;
+    const res = await fetch(`${BASE}/projects/${projectId}/export`, { headers });
+    if (!res.ok) throw new Error("Export failed");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `project-${projectId}-export.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
 
   // Search
   searchMessages: (projectId, query) =>
@@ -122,4 +219,48 @@ export const api = {
     }),
   removeMember: (projectId, memberId) =>
     request(`/projects/${projectId}/members/${memberId}`, { method: "DELETE" }),
+
+  // Dashboard
+  getDashboardStats: () => request("/dashboard/stats"),
+
+  // Board
+  getBoard: (projectId) => request(`/projects/${projectId}/board`),
+
+  // Thread summarize
+  summarizeThread: (threadId) =>
+    request(`/threads/${threadId}/summarize`, { method: "POST" }),
+
+  // Sticky Notes
+  createStickyNote: (threadId, content, color = "yellow") =>
+    request(`/threads/${threadId}/sticky-notes`, {
+      method: "POST",
+      body: JSON.stringify({ content, color }),
+    }),
+  updateStickyNote: (id, data) =>
+    request(`/sticky-notes/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteStickyNote: (id) =>
+    request(`/sticky-notes/${id}`, { method: "DELETE" }),
+
+  // Tasks
+  createTask: (threadId, title) =>
+    request(`/threads/${threadId}/tasks`, {
+      method: "POST",
+      body: JSON.stringify({ title }),
+    }),
+  updateTask: (id, data) =>
+    request(`/tasks/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteTask: (id) =>
+    request(`/tasks/${id}`, { method: "DELETE" }),
+
+  // Documents
+  createDocument: (threadId, title) =>
+    request(`/threads/${threadId}/documents`, {
+      method: "POST",
+      body: JSON.stringify({ title }),
+    }),
+  getDocument: (id) => request(`/documents/${id}`),
+  updateDocument: (id, data) =>
+    request(`/documents/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteDocument: (id) =>
+    request(`/documents/${id}`, { method: "DELETE" }),
 };

@@ -1,11 +1,15 @@
 import { useState, useEffect } from "react";
 import { api } from "../api";
+import { useToast } from "./Toast";
 
 export default function ThreadList({ projectId, selected, onSelect }) {
+  const { confirm } = useToast();
   const [threads, setThreads] = useState([]);
   const [title, setTitle] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editTitle, setEditTitle] = useState("");
 
   useEffect(() => {
     if (!projectId) {
@@ -36,7 +40,7 @@ export default function ThreadList({ projectId, selected, onSelect }) {
 
   const handleDelete = async (e, id) => {
     e.stopPropagation();
-    if (!confirm("Delete this thread and all its channels?")) return;
+    if (!(await confirm("Delete this thread and all its channels?"))) return;
     try {
       await api.deleteThread(id);
       setThreads((prev) => prev.filter((t) => t.id !== id));
@@ -44,6 +48,26 @@ export default function ThreadList({ projectId, selected, onSelect }) {
     } catch (err) {
       setError(err.message);
     }
+  };
+
+  const startRename = (e, t) => {
+    e.stopPropagation();
+    setEditingId(t.id);
+    setEditTitle(t.title);
+  };
+
+  const handleRename = async (id) => {
+    if (!editTitle.trim() || editTitle.trim() === threads.find((t) => t.id === id)?.title) {
+      setEditingId(null);
+      return;
+    }
+    try {
+      await api.renameThread(id, editTitle.trim());
+      setThreads((prev) => prev.map((t) => t.id === id ? { ...t, title: editTitle.trim() } : t));
+    } catch (err) {
+      setError(err.message);
+    }
+    setEditingId(null);
   };
 
   if (!projectId)
@@ -71,7 +95,25 @@ export default function ThreadList({ projectId, selected, onSelect }) {
               onClick={() => onSelect(t.id)}
             >
               <div className="thread-info">
-                <div className="thread-title">{t.title}</div>
+                {editingId === t.id ? (
+                  <input
+                    className="rename-input"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    onBlur={() => handleRename(t.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleRename(t.id);
+                      if (e.key === "Escape") setEditingId(null);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                    maxLength={200}
+                    autoFocus
+                  />
+                ) : (
+                  <div className="thread-title" onDoubleClick={(e) => startRename(e, t)}>
+                    {t.title}
+                  </div>
+                )}
                 <div className="thread-meta">
                   <span className="thread-count">{t.channel_count} {t.channel_count === 1 ? "channel" : "channels"}</span>
                 </div>

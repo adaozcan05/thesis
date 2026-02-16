@@ -1,7 +1,11 @@
-import { useState } from "react";
+import { useState, useRef, useImperativeHandle, forwardRef } from "react";
 import { api } from "../api";
 
-export default function SearchBar({ projectId, onResultClick }) {
+const SearchBar = forwardRef(function SearchBar({ projectId, onResultClick }, ref) {
+  const inputRef = useRef(null);
+  useImperativeHandle(ref, () => ({
+    focus: () => inputRef.current?.focus(),
+  }));
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -35,9 +39,10 @@ export default function SearchBar({ projectId, onResultClick }) {
     <div className="search-bar">
       <form onSubmit={handleSearch} className="search-form">
         <input
+          ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search messages..."
+          placeholder="Search messages... (⌘K)"
           maxLength={200}
         />
         <button type="submit" disabled={searching}>
@@ -76,4 +81,6 @@ export default function SearchBar({ projectId, onResultClick }) {
       )}
     </div>
   );
-}
+});
+
+export default SearchBar;

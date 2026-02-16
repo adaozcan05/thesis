@@ -1,11 +1,15 @@
 import { useState, useEffect } from "react";
 import { api } from "../api";
+import { useToast } from "./Toast";
 
 export default function ProjectList({ selected, onSelect }) {
+  const { confirm } = useToast();
   const [projects, setProjects] = useState([]);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [editName, setEditName] = useState("");
 
   useEffect(() => {
     setLoading(true);
@@ -31,7 +35,7 @@ export default function ProjectList({ selected, onSelect }) {
 
   const handleDelete = async (e, id) => {
     e.stopPropagation();
-    if (!confirm("Delete this project and all its data?")) return;
+    if (!(await confirm("Delete this project and all its data?"))) return;
     try {
       await api.deleteProject(id);
       setProjects((prev) => prev.filter((p) => p.id !== id));
@@ -39,6 +43,21 @@ export default function ProjectList({ selected, onSelect }) {
     } catch (err) {
       setError(err.message);
     }
+  };
+
+  const handleRenameSave = async (id) => {
+    const original = projects.find((p) => p.id === id);
+    if (!editName.trim() || editName.trim() === original?.name) {
+      setEditingId(null);
+      return;
+    }
+    try {
+      const updated = await api.renameProject(id, editName.trim());
+      setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, name: updated.name } : p)));
+    } catch (err) {
+      setError(err.message);
+    }
+    setEditingId(null);
   };
 
   return (
@@ -57,7 +76,34 @@ export default function ProjectList({ selected, onSelect }) {
               className={p.id === selected ? "active" : ""}
               onClick={() => onSelect(p.id, p.role)}
             >
-              <span className="item-name">{p.name}</span>
+              {editingId === p.id ? (
+                <input
+                  className="rename-input"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleRenameSave(p.id);
+                    if (e.key === "Escape") setEditingId(null);
+                  }}
+                  onBlur={() => handleRenameSave(p.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  maxLength={200}
+                  autoFocus
+                />
+              ) : (
+                <span
+                  className="item-name"
+                  onDoubleClick={(e) => {
+                    if (p.role === "owner") {
+                      e.stopPropagation();
+                      setEditingId(p.id);
+                      setEditName(p.name);
+                    }
+                  }}
+                >
+                  {p.name}
+                </span>
+              )}
               {p.role === "member" && <span className="member-badge">member</span>}
               {p.role === "owner" && (
                 <button

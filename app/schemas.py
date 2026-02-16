@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict, Field, EmailStr
-from datetime import datetime
+from datetime import datetime, date
 from typing import Literal
 
 
@@ -45,6 +45,10 @@ class MessageCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     content: str = Field(..., min_length=1, max_length=10_000)
 
+class MessageEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    content: str = Field(..., min_length=1, max_length=10_000)
+
 class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(..., min_length=1, max_length=2_000)
@@ -53,6 +57,18 @@ class ChangePasswordRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=8, max_length=128)
+
+class ThreadRename(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(..., min_length=1, max_length=200)
+
+class ChannelRename(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(..., min_length=1, max_length=200)
+
+class ProjectRename(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(..., min_length=1, max_length=200)
 
 class MemberInviteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -97,6 +113,13 @@ class ChannelDetailOut(BaseModel):
     message_count: int = 0
     last_message: str | None = None
 
+class AttachmentBrief(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    filename: str
+    content_type: str
+    size: int
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -104,6 +127,7 @@ class MessageOut(BaseModel):
     role: str
     content: str
     created_at: datetime
+    attachments: list[AttachmentBrief] = []
 
 class InsightOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -132,6 +156,24 @@ class AskResponse(BaseModel):
     answer: str
     citations: list[int]
 
+class ActivityItem(BaseModel):
+    id: int
+    channel_id: int
+    channel_name: str
+    thread_title: str
+    role: str
+    content: str
+    created_at: datetime
+
+class AttachmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    message_id: int
+    filename: str
+    content_type: str
+    size: int
+    created_at: datetime
+
 class MemberOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -139,3 +181,92 @@ class MemberOut(BaseModel):
     email: str
     role: str
     joined_at: datetime
+
+
+# --- Board Card Schemas ---
+
+class StickyNoteCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    content: str = Field("", max_length=1000)
+    color: str = Field("yellow", max_length=20)
+
+class StickyNoteUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    content: str | None = Field(None, max_length=1000)
+    color: str | None = Field(None, max_length=20)
+
+class StickyNoteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    thread_id: int
+    content: str
+    color: str
+    position: int
+    created_at: datetime
+
+class TaskCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(..., min_length=1, max_length=500)
+    due_date: date | None = None
+    assignee_id: int | None = None
+
+class TaskUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(None, max_length=500)
+    done: bool | None = None
+    due_date: date | None = None
+    assignee_id: int | None = None
+
+class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    thread_id: int
+    title: str
+    assignee_id: int | None
+    assignee_email: str | None = None
+    done: bool
+    due_date: date | None
+    position: int
+    created_at: datetime
+
+class DocumentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(..., min_length=1, max_length=200)
+
+class DocumentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(None, max_length=200)
+    content: str | None = Field(None, max_length=100_000)
+
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    thread_id: int
+    title: str
+    content: str
+    position: int
+    created_at: datetime
+    updated_at: datetime
+
+class BoardThreadOut(BaseModel):
+    id: int
+    title: str
+    chats: list[ChannelDetailOut] = []
+    documents: list[DocumentOut] = []
+    sticky_notes: list[StickyNoteOut] = []
+    tasks: list[TaskOut] = []
+
+class BoardOut(BaseModel):
+    threads: list[BoardThreadOut] = []
+
+
+class DashboardStats(BaseModel):
+    total_projects: int = 0
+    total_threads: int = 0
+    total_messages: int = 0
+    total_tasks: int = 0
+    tasks_done: int = 0
+
+
+class ThreadSummaryResponse(BaseModel):
+    summary: str

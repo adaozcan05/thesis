@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { api } from "../api";
+import { useToast } from "./Toast";
 
 export default function ProjectMembers({ projectId, userRole }) {
+  const { confirm } = useToast();
   const [members, setMembers] = useState([]);
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(true);
@@ -33,7 +35,7 @@ export default function ProjectMembers({ projectId, userRole }) {
   };
 
   const handleRemove = async (memberId) => {
-    if (!confirm("Remove this member from the project?")) return;
+    if (!(await confirm("Remove this member from the project?"))) return;
     try {
       await api.removeMember(projectId, memberId);
       setMembers((prev) => prev.filter((m) => m.id !== memberId));
