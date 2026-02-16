@@ -1,6 +1,8 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import { api } from "../api";
+
+const POLL_INTERVAL = 3000;
 
 export default function ChannelView({ channelId, channelType, scrollToMessageId, onScrollComplete }) {
   const [messages, setMessages] = useState([]);
@@ -10,20 +12,55 @@ export default function ChannelView({ channelId, channelType, scrollToMessageId,
   const [error, setError] = useState(null);
   const bottomRef = useRef(null);
   const messageRefs = useRef({});
+  const pollingRef = useRef(null);
+  const lastMsgIdRef = useRef(null);
+
+  const pollForNew = useCallback(async () => {
+    if (!lastMsgIdRef.current) return;
+    try {
+      const all = await api.listMessages(lastMsgIdRef.current.channelId);
+      const knownId = lastMsgIdRef.current.id;
+      const newMsgs = all.filter((m) => m.id > knownId);
+      if (newMsgs.length > 0) {
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const toAdd = newMsgs.filter((m) => !existingIds.has(m.id));
+          if (toAdd.length === 0) return prev;
+          return [...prev, ...toAdd];
+        });
+        lastMsgIdRef.current = { channelId: lastMsgIdRef.current.channelId, id: all[all.length - 1].id };
+      }
+    } catch {
+      // silent — polling failures are not critical
+    }
+  }, []);
 
   useEffect(() => {
     if (!channelId) {
       setMessages([]);
+      lastMsgIdRef.current = null;
       return;
     }
     setLoading(true);
     setError(null);
     api
       .listMessages(channelId)
-      .then(setMessages)
+      .then((msgs) => {
+        setMessages(msgs);
+        lastMsgIdRef.current = msgs.length > 0
+          ? { channelId, id: msgs[msgs.length - 1].id }
+          : { channelId, id: 0 };
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, [channelId]);
+
+  // Polling interval
+  useEffect(() => {
+    if (!channelId) return;
+    pollingRef.current = setInterval(pollForNew, POLL_INTERVAL);
+    return () => clearInterval(pollingRef.current);
+  }, [channelId, pollForNew]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -47,6 +84,9 @@ export default function ChannelView({ channelId, channelType, scrollToMessageId,
     try {
       const newMessages = await api.createMessage(channelId, content.trim());
       setMessages((prev) => [...prev, ...newMessages]);
+      if (newMessages.length > 0) {
+        lastMsgIdRef.current = { channelId, id: newMessages[newMessages.length - 1].id };
+      }
       setContent("");
     } catch (err) {
       setError(err.message);
