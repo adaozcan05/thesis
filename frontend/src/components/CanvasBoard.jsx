@@ -4,6 +4,7 @@ import {
   Background,
   Controls,
   MiniMap,
+  Panel,
   Handle,
   Position,
   useNodesState,
@@ -666,13 +667,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
 
   return (
     <div className="canvas-board">
-      {canEdit && (
-        <div className="canvas-toolbar">
-          <button className="canvas-toolbar-btn" onClick={handleAddThread}>+ Thread</button>
-          <button className="canvas-toolbar-btn" onClick={handleAddNote}>+ Note</button>
-          <button className="canvas-toolbar-btn" onClick={handleAddFolder}>+ Folder</button>
-        </div>
-      )}
+      <div className="canvas-flow-wrapper">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -697,7 +692,15 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
           zoomable
           pannable
         />
+        {canEdit && (
+          <Panel position="top-center" className="canvas-toolbar">
+            <button className="canvas-toolbar-btn" onClick={handleAddThread}>+ Thread</button>
+            <button className="canvas-toolbar-btn" onClick={handleAddNote}>+ Note</button>
+            <button className="canvas-toolbar-btn" onClick={handleAddFolder}>+ Folder</button>
+          </Panel>
+        )}
       </ReactFlow>
+      </div>
     </div>
   );
 }
