@@ -32,10 +32,10 @@ async function request(path, options = {}) {
 
 export const api = {
   // Auth
-  register: async (email, password) => {
+  register: async (email, password, displayName) => {
     const data = await request("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, display_name: displayName || undefined }),
     });
     _token = data.access_token;
     localStorage.setItem("token", _token);
@@ -67,6 +67,16 @@ export const api = {
       body: JSON.stringify({ new_password: newPassword }),
     }),
   getAuthProviders: () => request("/auth/providers"),
+  forgotPassword: (email) =>
+    request("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (token, newPassword) =>
+    request("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, new_password: newPassword }),
+    }),
   setToken: (token) => {
     _token = token;
     localStorage.setItem("token", _token);

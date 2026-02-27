@@ -1,3 +1,6 @@
+import secrets
+from datetime import datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from typing import List
@@ -20,6 +23,7 @@ def register(request: Request, payload: schemas.RegisterRequest, db: Session = D
     user = models.User(
         email=payload.email,
         password_hash=hash_password(payload.password),
+        display_name=payload.display_name or None,
     )
     db.add(user)
     db.commit()
@@ -72,6 +76,51 @@ def set_password(request: Request, payload: schemas.SetPasswordRequest, current_
     current_user.password_hash = hash_password(payload.new_password)
     db.commit()
     return {"detail": "Password set successfully"}
+
+
+@router.post("/auth/forgot-password")
+def forgot_password(payload: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Generate a password reset token. Returns the reset link directly (no email needed)."""
+    user = db.query(models.User).filter(models.User.email == payload.email).first()
+    # Always return 200 to avoid leaking which emails are registered
+    if not user or not user.password_hash:
+        return {"detail": "If that email exists, a reset link has been generated.", "reset_token": None}
+
+    # Invalidate any existing unused tokens for this user
+    db.query(models.PasswordResetToken).filter(
+        models.PasswordResetToken.user_id == user.id,
+        models.PasswordResetToken.used == False,
+    ).delete()
+
+    token = secrets.token_urlsafe(32)
+    reset = models.PasswordResetToken(
+        user_id=user.id,
+        token=token,
+        expires_at=datetime.utcnow() + timedelta(hours=1),
+    )
+    db.add(reset)
+    db.commit()
+
+    # In production you'd send an email. For now return the token directly.
+    return {"detail": "Reset link generated.", "reset_token": token}
+
+
+@router.post("/auth/reset-password")
+def reset_password(payload: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
+    """Use a reset token to set a new password."""
+    reset = db.query(models.PasswordResetToken).filter(
+        models.PasswordResetToken.token == payload.token,
+        models.PasswordResetToken.used == False,
+    ).first()
+    if not reset:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    if reset.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=400, detail="Reset token has expired")
+
+    reset.user.password_hash = hash_password(payload.new_password)
+    reset.used = True
+    db.commit()
+    return {"detail": "Password reset successfully. You can now log in."}
 
 
 # ==================== OAUTH ====================

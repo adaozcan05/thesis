@@ -9,6 +9,7 @@ class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
+    display_name: str | None = Field(None, max_length=200)
 
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -65,6 +66,15 @@ class ChangePasswordRequest(BaseModel):
 
 class SetPasswordRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+class ForgotPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: EmailStr
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    token: str = Field(..., min_length=1)
     new_password: str = Field(..., min_length=8, max_length=128)
 
 class ThreadRename(BaseModel):

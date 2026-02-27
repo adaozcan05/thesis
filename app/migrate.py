@@ -89,6 +89,21 @@ def run_migrations():
             AND NOT EXISTS (SELECT 1 FROM users WHERE is_global_admin = TRUE);
         """))
 
+        # --- PasswordResetToken table ---
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS password_reset_tokens (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                token VARCHAR(255) NOT NULL UNIQUE,
+                used BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+                expires_at TIMESTAMP NOT NULL
+            );
+        """))
+        conn.execute(text("""
+            CREATE INDEX IF NOT EXISTS ix_password_reset_tokens_token ON password_reset_tokens(token);
+        """))
+
         conn.commit()
         print("Migrations completed successfully.")
 
