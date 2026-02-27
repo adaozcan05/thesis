@@ -7,7 +7,7 @@ import useUIStore from "./stores/uiStore";
 import AuthPage from "./components/AuthPage";
 import Sidebar from "./components/Sidebar";
 import Dashboard from "./components/Dashboard";
-import ProjectBoard from "./components/ProjectBoard";
+import ProjectView from "./components/ProjectView";
 import ChannelTabs from "./components/ChannelTabs";
 import ChannelView from "./components/ChannelView";
 import DocumentEditor from "./components/DocumentEditor";
@@ -141,7 +141,7 @@ function App() {
         )}
 
         {view === "project" && projectId && (
-          <ProjectBoard
+          <ProjectView
             projectId={projectId}
             projectName={projectName}
             projectRole={projectRole}
@@ -158,7 +158,7 @@ function App() {
           <div className="chat-view">
             <div className="chat-view-header">
               <button className="back-btn" onClick={backToBoard}>
-                &larr; Board
+                &larr; Back
               </button>
               {threadId && (
                 <ChannelTabs

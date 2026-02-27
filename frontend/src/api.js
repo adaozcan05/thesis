@@ -122,6 +122,7 @@ export const api = {
     request(`/messages/${id}`, { method: "PATCH", body: JSON.stringify({ content }) }),
   deleteMessage: (id) =>
     request(`/messages/${id}`, { method: "DELETE" }),
+  getMessageContext: (id) => request(`/messages/${id}/context`),
   streamMessage: async (channelId, content, onChunk, { signal } = {}) => {
     const headers = { "Content-Type": "application/json" };
     if (_token) headers["Authorization"] = `Bearer ${_token}`;

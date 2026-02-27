@@ -13,6 +13,7 @@ const useProjectStore = create((set, get) => ({
   channelType: null,
   channels: [],
   scrollToMessageId: null,
+  projectTab: "overview", // "overview" | "board"
 
   fetchProjects: async () => {
     try {
@@ -51,10 +52,13 @@ const useProjectStore = create((set, get) => ({
       projectName: name,
       projectRole: role || "owner",
       view: "project",
+      projectTab: "overview",
       channelId: null,
       documentId: null,
     });
   },
+
+  setProjectTab: (tab) => set({ projectTab: tab }),
 
   goHome: () => {
     set({
@@ -141,6 +145,7 @@ const useProjectStore = create((set, get) => ({
       channelType: null,
       channels: [],
       scrollToMessageId: null,
+      projectTab: "overview",
     });
   },
 }));

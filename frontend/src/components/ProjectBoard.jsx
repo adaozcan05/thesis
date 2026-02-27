@@ -11,6 +11,7 @@ export default function ProjectBoard({
   projectId, projectName, projectRole, currentUserId,
   onOpenChat, onOpenDocument,
   onShowMembers, onShowActivity, onShowAI,
+  hideHeader = false,
 }) {
   const { confirm } = useToast();
   const canEdit = projectRole !== "viewer";
@@ -217,11 +218,13 @@ export default function ProjectBoard({
   if (loading) {
     return (
       <div className="board">
-        <div className="board-header">
-          <div className="board-header-left">
-            <h2 className="board-title">{projectName}</h2>
+        {!hideHeader && (
+          <div className="board-header">
+            <div className="board-header-left">
+              <h2 className="board-title">{projectName}</h2>
+            </div>
           </div>
-        </div>
+        )}
         <SkeletonBoard />
       </div>
     );
@@ -229,18 +232,20 @@ export default function ProjectBoard({
 
   return (
     <div className="board">
-      <div className="board-header">
-        <div className="board-header-left">
-          <h2 className="board-title">{projectName}</h2>
+      {!hideHeader && (
+        <div className="board-header">
+          <div className="board-header-left">
+            <h2 className="board-title">{projectName}</h2>
+          </div>
+          <div className="board-header-right">
+            <SearchBar projectId={projectId} onResultClick={() => {}} />
+            <button className="board-action-btn" onClick={onShowActivity}>Activity</button>
+            <button className="board-action-btn" onClick={onShowMembers}>Members</button>
+            <button className="board-action-btn board-ai-btn" onClick={onShowAI}>AI</button>
+            <button className="board-action-btn" onClick={() => api.exportProject(projectId)}>Export</button>
+          </div>
         </div>
-        <div className="board-header-right">
-          <SearchBar projectId={projectId} onResultClick={() => {}} />
-          <button className="board-action-btn" onClick={onShowActivity}>Activity</button>
-          <button className="board-action-btn" onClick={onShowMembers}>Members</button>
-          <button className="board-action-btn board-ai-btn" onClick={onShowAI}>AI</button>
-          <button className="board-action-btn" onClick={() => api.exportProject(projectId)}>Export</button>
-        </div>
-      </div>
+      )}
 
       <div className="board-columns">
         {threads.length === 0 && !loading && (

@@ -17,6 +17,22 @@ from .. import models, schemas
 router = APIRouter(tags=["messages"])
 
 
+@router.get("/messages/{message_id}/context")
+def get_message_context(request: Request, message_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg = db.get(models.Message, message_id)
+    if not msg:
+        raise HTTPException(status_code=404, detail="Message not found")
+    channel = db.get(models.Channel, msg.channel_id)
+    thread = db.get(models.Thread, channel.thread_id)
+    membership = db.query(models.ProjectMember).filter(
+        models.ProjectMember.project_id == thread.project_id,
+        models.ProjectMember.user_id == current_user.id,
+    ).first()
+    if not membership:
+        raise HTTPException(status_code=403, detail="Access denied")
+    return {"id": msg.id, "channel_id": msg.channel_id, "thread_id": channel.thread_id}
+
+
 @router.get("/channels/{channel_id}/messages", response_model=List[schemas.MessageOut])
 def list_messages(request: Request, channel_id: int, limit: int = 50, before: int | None = None, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     channel, project, membership = _get_project_for_channel(channel_id, current_user, db, "viewer")
