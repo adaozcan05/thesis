@@ -6714,11 +6714,19 @@ button:disabled {
    ────────────────────────────────────────────────────────────── */
 
 .canvas-board {
-  position: relative;
-  width: 100%;
   flex: 1;
   min-height: 0;
+  position: relative;
+  overflow: hidden;
   background: var(--bg);
+}
+
+.canvas-flow-wrapper {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
 }
 
 .canvas-board-loading {
@@ -6733,11 +6741,6 @@ button:disabled {
 /* ── Toolbar ── */
 
 .canvas-toolbar {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
   display: flex;
   gap: 6px;
   background: var(--surface);
@@ -6745,6 +6748,7 @@ button:disabled {
   border-radius: var(--radius-lg);
   padding: 4px;
   box-shadow: var(--shadow-md);
+  margin-top: 12px;
 }
 
 .canvas-toolbar-btn {
@@ -7125,6 +7129,17 @@ button:disabled {
 }
 
 /* ── React Flow Overrides ── */
+
+/* Neutralize global button transforms inside React Flow to prevent coordinate drift */
+.react-flow button {
+  transform: none !important;
+  transition: background var(--transition), color var(--transition), border-color var(--transition), opacity var(--transition) !important;
+}
+
+.react-flow button:hover,
+.react-flow button:active {
+  transform: none !important;
+}
 
 .react-flow__background {
   background: var(--bg) !important;
