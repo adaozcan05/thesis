@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { api } from "../api";
 import ReactMarkdown from "react-markdown";
+import { SkeletonStats } from "./ui/Skeleton";
+import EmptyState from "./ui/EmptyState";
 
 export default function Dashboard({ user, projects, onSelectProject, onCreateProject }) {
   const [stats, setStats] = useState(null);
@@ -41,7 +43,9 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
         <p className="dashboard-subtitle">What would you like to work on today?</p>
       </div>
 
-      {stats && (
+      {!stats ? (
+        <SkeletonStats count={4} />
+      ) : (
         <div className="dashboard-stats">
           <div className="stat-card">
             <span className="stat-value">{stats.total_projects}</span>
@@ -128,11 +132,16 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
       </div>
 
       {projects.length === 0 && (
-        <div className="dashboard-empty">
-          <div className="dashboard-empty-icon">P</div>
-          <h2>Welcome to Project Brain</h2>
-          <p>Create your first project to get started with AI-powered collaboration.</p>
-        </div>
+        <EmptyState
+          icon={"\u{1F9E0}"}
+          title="Welcome to Project Brain"
+          description="Create your first project to get started with AI-powered collaboration."
+          actionLabel="Create Project"
+          action={() => {
+            const name = prompt("New project name:");
+            if (name?.trim()) onCreateProject(name.trim());
+          }}
+        />
       )}
     </div>
   );

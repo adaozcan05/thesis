@@ -61,6 +61,16 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     }),
+  setPassword: (newPassword) =>
+    request("/auth/set-password", {
+      method: "POST",
+      body: JSON.stringify({ new_password: newPassword }),
+    }),
+  getAuthProviders: () => request("/auth/providers"),
+  setToken: (token) => {
+    _token = token;
+    localStorage.setItem("token", _token);
+  },
 
   // Projects
   listProjects: () => request("/projects"),
@@ -112,13 +122,14 @@ export const api = {
     request(`/messages/${id}`, { method: "PATCH", body: JSON.stringify({ content }) }),
   deleteMessage: (id) =>
     request(`/messages/${id}`, { method: "DELETE" }),
-  streamMessage: async (channelId, content, onChunk) => {
+  streamMessage: async (channelId, content, onChunk, { signal } = {}) => {
     const headers = { "Content-Type": "application/json" };
     if (_token) headers["Authorization"] = `Bearer ${_token}`;
     const res = await fetch(`${BASE}/channels/${channelId}/messages/stream`, {
       method: "POST",
       headers,
       body: JSON.stringify({ content }),
+      signal,
     });
     if (res.status === 401) {
       _token = null;
@@ -219,6 +230,56 @@ export const api = {
     }),
   removeMember: (projectId, memberId) =>
     request(`/projects/${projectId}/members/${memberId}`, { method: "DELETE" }),
+  changeMemberRole: (projectId, memberId, role) =>
+    request(`/projects/${projectId}/members/${memberId}/role`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+  leaveProject: (projectId) =>
+    request(`/projects/${projectId}/leave`, { method: "POST" }),
+  transferOwnership: (projectId, userId) =>
+    request(`/projects/${projectId}/transfer`, {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId }),
+    }),
+
+  // User search
+  searchUsers: (q) => request(`/users/search?q=${encodeURIComponent(q)}`),
+
+  // Privacy
+  toggleChannelPrivacy: (id, isPrivate) =>
+    request(`/channels/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
+  toggleDocumentPrivacy: (id, isPrivate) =>
+    request(`/documents/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
+  toggleStickyNotePrivacy: (id, isPrivate) =>
+    request(`/sticky-notes/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
+  toggleTaskPrivacy: (id, isPrivate) =>
+    request(`/tasks/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
+
+  // Invites
+  createInvite: (projectId, email, role = "editor") =>
+    request(`/projects/${projectId}/invites`, {
+      method: "POST",
+      body: JSON.stringify({ email, role }),
+    }),
+  listInvites: (projectId) => request(`/projects/${projectId}/invites`),
+  revokeInvite: (projectId, inviteId) =>
+    request(`/projects/${projectId}/invites/${inviteId}`, { method: "DELETE" }),
+  getInviteInfo: (token) => request(`/invites/${token}`),
+  acceptInvite: (token) =>
+    request(`/invites/${token}/accept`, { method: "POST" }),
+  declineInvite: (token) =>
+    request(`/invites/${token}/decline`, { method: "POST" }),
+  getMyInvites: () => request("/auth/me/invites"),
+
+  // Admin
+  adminListUsers: (q = "") => request(`/admin/users?q=${encodeURIComponent(q)}`),
+  adminUpdateUser: (id, data) =>
+    request(`/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  adminGetStats: () => request("/admin/stats"),
+  adminListProjects: () => request("/admin/projects"),
+  adminDeleteProject: (id) =>
+    request(`/admin/projects/${id}`, { method: "DELETE" }),
 
   // Dashboard
   getDashboardStats: () => request("/dashboard/stats"),

@@ -1,5 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
-import { api, setAuthErrorHandler } from "./api";
+import { useEffect, useCallback } from "react";
+import { api } from "./api";
+import useAuthStore from "./stores/authStore";
+import useProjectStore from "./stores/projectStore";
+import useUIStore from "./stores/uiStore";
+
 import AuthPage from "./components/AuthPage";
 import Sidebar from "./components/Sidebar";
 import Dashboard from "./components/Dashboard";
@@ -12,173 +16,89 @@ import ProfilePage from "./components/ProfileModal";
 import ProjectMembers from "./components/ProjectMembers";
 import ActivityFeed from "./components/ActivityFeed";
 import OnboardingTour from "./components/OnboardingTour";
+import InviteAcceptPage from "./components/InviteAcceptPage";
+import AdminPanel from "./components/AdminPanel";
+import CommandPalette from "./components/CommandPalette";
 import "./index.css";
 
 function App() {
-  const [loggedIn, setLoggedIn] = useState(api.isLoggedIn());
-  const [user, setUser] = useState(null);
-  const [projects, setProjects] = useState([]);
+  const { user, loggedIn, inviteToken, init, login, logout, clearInvite } = useAuthStore();
+  const {
+    projects, projectId, projectName, projectRole,
+    view, channelId, threadId, documentId, channelType, channels,
+    scrollToMessageId,
+    fetchProjects, selectProject, goHome, openChat, openDocument,
+    backToBoard, showAdmin, setChannelId, setChannelType, setChannels,
+    setScrollToMessageId, resumeChat, reset,
+  } = useProjectStore();
+  const {
+    sidebarCollapsed, showAI, showProfile, showMembers, showActivity,
+    showOnboarding, theme,
+    toggleSidebar, setShowAI, setShowProfile, setShowMembers, setShowActivity,
+    setShowOnboarding, toggleTheme, closeAllPanels, initTheme,
+  } = useUIStore();
 
-  // Navigation: "dashboard" | "project" | "chat" | "document"
-  const [view, setView] = useState("dashboard");
-  const [projectId, setProjectId] = useState(null);
-  const [projectName, setProjectName] = useState("");
-  const [projectRole, setProjectRole] = useState(null);
-  const [threadId, setThreadId] = useState(null);
-  const [channelId, setChannelId] = useState(null);
-  const [channelType, setChannelType] = useState(null);
-  const [documentId, setDocumentId] = useState(null);
-  const [channels, setChannels] = useState([]);
-  const [scrollToMessageId, setScrollToMessageId] = useState(null);
-
-  // UI state
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [showAI, setShowAI] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
-  const [showMembers, setShowMembers] = useState(false);
-  const [showActivity, setShowActivity] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(
-    () => !localStorage.getItem("onboarding_done")
-  );
-  const [theme, setTheme] = useState(
-    () => localStorage.getItem("theme") || "dark"
-  );
-
+  // Initialize on mount
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("theme", theme);
-  }, [theme]);
-
-  useEffect(() => {
-    setAuthErrorHandler(() => {
-      setLoggedIn(false);
-      setUser(null);
-    });
+    init();
+    initTheme();
   }, []);
 
+  // Fetch projects when logged in
   useEffect(() => {
-    if (loggedIn) {
-      api.getMe().then(setUser).catch(() => {
-        setLoggedIn(false);
-        api.logout();
-      });
-      api.listProjects().then(setProjects).catch(console.error);
-    }
+    if (loggedIn) fetchProjects();
   }, [loggedIn]);
 
-  const handleKeyDown = useCallback(
-    (e) => {
-      if (e.key === "Escape") {
-        if (showAI) setShowAI(false);
-        if (showMembers) setShowMembers(false);
-        if (showActivity) setShowActivity(false);
-      }
-    },
-    [showAI, showMembers, showActivity]
-  );
+  // Resume chat event listener
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.detail?.channelId) resumeChat(e.detail);
+    };
+    window.addEventListener("resume-chat", handler);
+    return () => window.removeEventListener("resume-chat", handler);
+  }, []);
+
+  // Keyboard shortcuts
+  const handleKeyDown = useCallback((e) => {
+    if (e.key === "Escape") closeAllPanels();
+  }, []);
 
   useEffect(() => {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleKeyDown]);
 
-  const handleLogin = () => setLoggedIn(true);
-
+  // Logout handler that also resets project state
   const handleLogout = () => {
-    api.logout();
-    setLoggedIn(false);
-    setUser(null);
-    setProjects([]);
-    setView("dashboard");
-    setProjectId(null);
+    logout();
+    reset();
   };
 
-  const handleCreateProject = async (name) => {
-    try {
-      const p = await api.createProject(name);
-      setProjects((prev) => [...prev, p]);
-      handleSelectProject(p.id, p.name, "owner");
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleDeleteProject = async (id) => {
-    try {
-      await api.deleteProject(id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
-      if (projectId === id) handleHome();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleSelectProject = (id, name, role) => {
-    setProjectId(id);
-    setProjectName(name);
-    setProjectRole(role || "owner");
-    setView("project");
-    setChannelId(null);
-    setDocumentId(null);
-    closeAllPanels();
-  };
-
-  const handleHome = () => {
-    setView("dashboard");
-    setProjectId(null);
-    setChannelId(null);
-    setDocumentId(null);
-    closeAllPanels();
-  };
-
-  const handleOpenChat = (chId, thId, chName) => {
-    setChannelId(chId);
-    setThreadId(thId);
-    setChannelType("ai_chat");
-    setView("chat");
-    localStorage.setItem("last_chat", JSON.stringify({
-      channelId: chId, threadId: thId, channelName: chName || "",
-      projectId, projectName, projectRole,
-    }));
-  };
-
-  useEffect(() => {
-    const handler = (e) => {
-      const d = e.detail;
-      if (d?.channelId) {
-        setProjectId(d.projectId);
-        setProjectName(d.projectName);
-        setProjectRole(d.projectRole);
-        setChannelId(d.channelId);
-        setThreadId(d.threadId);
-        setChannelType("ai_chat");
-        setView("chat");
-      }
-    };
-    window.addEventListener("resume-chat", handler);
-    return () => window.removeEventListener("resume-chat", handler);
-  }, []);
-
-  const handleOpenDocument = (docId, thId) => {
-    setDocumentId(docId);
-    setThreadId(thId);
-    setView("document");
-  };
-
-  const handleBackToBoard = () => {
-    setView("project");
-    setChannelId(null);
-    setDocumentId(null);
-  };
-
-  const closeAllPanels = () => {
-    setShowAI(false);
-    setShowMembers(false);
-    setShowActivity(false);
-  };
+  // Invite flow
+  if (inviteToken) {
+    return (
+      <InviteAcceptPage
+        token={inviteToken}
+        isLoggedIn={loggedIn}
+        onLogin={() => {
+          window.history.replaceState({}, "", `${window.location.pathname}?invite=${inviteToken}`);
+        }}
+        onAccepted={(acceptedProjectId) => {
+          clearInvite();
+          if (acceptedProjectId && loggedIn) {
+            api.listProjects().then((p) => {
+              useProjectStore.getState().setProjects(p);
+              const proj = p.find((x) => x.id === acceptedProjectId);
+              if (proj) selectProject(proj.id, proj.name, proj.role);
+            });
+          }
+        }}
+      />
+    );
+  }
 
   if (!loggedIn) {
-    return <AuthPage onLogin={handleLogin} />;
+    return <AuthPage onLogin={login} />;
   }
 
   if (showProfile) {
@@ -197,16 +117,17 @@ function App() {
         user={user}
         projects={projects}
         projectId={projectId}
-        onSelectProject={handleSelectProject}
-        onHome={handleHome}
+        onSelectProject={selectProject}
+        onHome={goHome}
         onLogout={handleLogout}
-        onDeleteProject={handleDeleteProject}
-        onCreateProject={handleCreateProject}
+        onDeleteProject={useProjectStore.getState().deleteProject}
+        onCreateProject={useProjectStore.getState().createProject}
         theme={theme}
-        onThemeToggle={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+        onThemeToggle={toggleTheme}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        onToggleCollapse={toggleSidebar}
         onShowProfile={() => setShowProfile(true)}
+        onShowAdmin={() => { showAdmin(); closeAllPanels(); }}
       />
 
       <div className="main-content">
@@ -214,8 +135,8 @@ function App() {
           <Dashboard
             user={user}
             projects={projects}
-            onSelectProject={handleSelectProject}
-            onCreateProject={handleCreateProject}
+            onSelectProject={selectProject}
+            onCreateProject={useProjectStore.getState().createProject}
           />
         )}
 
@@ -224,8 +145,9 @@ function App() {
             projectId={projectId}
             projectName={projectName}
             projectRole={projectRole}
-            onOpenChat={handleOpenChat}
-            onOpenDocument={handleOpenDocument}
+            currentUserId={user?.id}
+            onOpenChat={openChat}
+            onOpenDocument={openDocument}
             onShowMembers={() => setShowMembers(true)}
             onShowActivity={() => setShowActivity(true)}
             onShowAI={() => setShowAI(true)}
@@ -235,7 +157,7 @@ function App() {
         {view === "chat" && channelId && (
           <div className="chat-view">
             <div className="chat-view-header">
-              <button className="back-btn" onClick={handleBackToBoard}>
+              <button className="back-btn" onClick={backToBoard}>
                 &larr; Board
               </button>
               {threadId && (
@@ -254,6 +176,7 @@ function App() {
             <ChannelView
               channelId={channelId}
               channelType={channelType}
+              projectRole={projectRole}
               scrollToMessageId={scrollToMessageId}
               onScrollComplete={() => setScrollToMessageId(null)}
             />
@@ -261,11 +184,14 @@ function App() {
         )}
 
         {view === "document" && documentId && (
-          <DocumentEditor documentId={documentId} onBack={handleBackToBoard} />
+          <DocumentEditor documentId={documentId} projectRole={projectRole} currentUserId={user?.id} onBack={backToBoard} />
+        )}
+
+        {view === "admin" && (
+          <AdminPanel onBack={goHome} />
         )}
       </div>
 
-      {/* AI Popup */}
       {showAI && projectId && (
         <>
           <div className="popup-overlay" onClick={closeAllPanels} />
@@ -280,17 +206,15 @@ function App() {
         </>
       )}
 
-      {/* Members Popup */}
       {showMembers && projectId && (
         <>
           <div className="popup-overlay" onClick={closeAllPanels} />
           <div className="popup-panel">
-            <ProjectMembers projectId={projectId} userRole={projectRole} />
+            <ProjectMembers projectId={projectId} userRole={projectRole} currentUserId={user?.id} />
           </div>
         </>
       )}
 
-      {/* Activity Popup */}
       {showActivity && projectId && (
         <>
           <div className="popup-overlay" onClick={closeAllPanels} />
@@ -301,7 +225,7 @@ function App() {
                 setChannelId(chId);
                 setChannelType("ai_chat");
                 setScrollToMessageId(msgId);
-                setView("chat");
+                useProjectStore.setState({ view: "chat" });
                 closeAllPanels();
               }}
             />
@@ -312,6 +236,8 @@ function App() {
       {showOnboarding && (
         <OnboardingTour onComplete={() => setShowOnboarding(false)} />
       )}
+
+      <CommandPalette />
     </div>
   );
 }

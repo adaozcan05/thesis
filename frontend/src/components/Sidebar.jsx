@@ -5,7 +5,7 @@ import { useToast } from "./Toast";
 export default function Sidebar({
   user, projects, projectId,
   onSelectProject, onHome, onLogout, onDeleteProject, onCreateProject,
-  theme, onThemeToggle, collapsed, onToggleCollapse, onShowProfile,
+  theme, onThemeToggle, collapsed, onToggleCollapse, onShowProfile, onShowAdmin,
 }) {
   const { confirm } = useToast();
   const [showCreate, setShowCreate] = useState(false);
@@ -128,6 +128,9 @@ export default function Sidebar({
               {!collapsed && (
                 <>
                   <span className="project-name">{p.name}</span>
+                  <span className={`sidebar-role-badge role-${p.role}`}>
+                    {p.role?.[0]?.toUpperCase()}
+                  </span>
                   {unreadMap[p.id] && <span className="unread-badge" />}
                   {p.role === "owner" && (
                     <button
@@ -144,6 +147,16 @@ export default function Sidebar({
           ))}
         </ul>
       </div>
+
+      {user?.is_global_admin && (
+        <button
+          className="sidebar-nav-item sidebar-admin-link"
+          onClick={onShowAdmin}
+        >
+          <span className="nav-icon">{"\u2699"}</span>
+          {!collapsed && <span>Admin</span>}
+        </button>
+      )}
 
       <div className="sidebar-footer">
         {!collapsed && user && (

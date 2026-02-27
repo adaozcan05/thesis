@@ -7,11 +7,15 @@ class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String(255), unique=True, index=True, nullable=False)
-    password_hash = Column(String(255), nullable=False)
+    password_hash = Column(String(255), nullable=True)  # nullable for OAuth-only users
+    display_name = Column(String(200), nullable=True)
+    avatar_url = Column(String(500), nullable=True)
+    is_global_admin = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     projects = relationship("Project", back_populates="owner", cascade="all, delete-orphan")
     memberships = relationship("ProjectMember", back_populates="user", cascade="all, delete-orphan")
+    oauth_accounts = relationship("OAuthAccount", back_populates="user", cascade="all, delete-orphan")
 
 class Project(Base):
     __tablename__ = "projects"
@@ -38,10 +42,13 @@ class Channel(Base):
     thread_id = Column(Integer, ForeignKey("threads.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(200), nullable=False)
     type = Column(String(20), nullable=False)  # "ai_chat" or "note"
+    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    is_private = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     thread = relationship("Thread", back_populates="channels")
     messages = relationship("Message", back_populates="channel", cascade="all, delete-orphan")
+    created_by = relationship("User", foreign_keys=[created_by_id])
 
 class Message(Base):
     __tablename__ = "messages"
@@ -78,6 +85,37 @@ class Attachment(Base):
     message = relationship("Message", backref="attachments")
 
 
+class OAuthAccount(Base):
+    __tablename__ = "oauth_accounts"
+    __table_args__ = (UniqueConstraint("provider", "provider_user_id"),)
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    provider = Column(String(20), nullable=False)  # "google" or "github"
+    provider_user_id = Column(String(255), nullable=False)
+    provider_email = Column(String(255), nullable=True)
+    access_token = Column(Text, nullable=True)
+    refresh_token = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User", back_populates="oauth_accounts")
+
+
+class ProjectInvite(Base):
+    __tablename__ = "project_invites"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    email = Column(String(255), nullable=False, index=True)
+    role = Column(String(20), nullable=False, default="editor")
+    token = Column(String(255), nullable=False, unique=True, index=True)
+    invited_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    status = Column(String(20), nullable=False, default="pending")  # pending/accepted/declined/expired
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+    project = relationship("Project")
+    inviter = relationship("User", foreign_keys=[invited_by])
+
+
 class ProjectMember(Base):
     __tablename__ = "project_members"
     __table_args__ = (UniqueConstraint("project_id", "user_id"),)
@@ -98,9 +136,12 @@ class StickyNote(Base):
     content = Column(Text, nullable=False, default="")
     color = Column(String(20), nullable=False, default="yellow")
     position = Column(Integer, nullable=False, default=0)
+    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    is_private = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     thread = relationship("Thread", backref="sticky_notes")
+    created_by = relationship("User", foreign_keys=[created_by_id])
 
 
 class Task(Base):
@@ -112,10 +153,13 @@ class Task(Base):
     done = Column(Boolean, nullable=False, default=False)
     due_date = Column(Date, nullable=True)
     position = Column(Integer, nullable=False, default=0)
+    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    is_private = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     thread = relationship("Thread", backref="tasks")
-    assignee = relationship("User")
+    assignee = relationship("User", foreign_keys=[assignee_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])
 
 
 class Document(Base):
@@ -125,7 +169,10 @@ class Document(Base):
     title = Column(String(200), nullable=False)
     content = Column(Text, nullable=False, default="")
     position = Column(Integer, nullable=False, default=0)
+    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    is_private = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     thread = relationship("Thread", backref="documents")
+    created_by = relationship("User", foreign_keys=[created_by_id])

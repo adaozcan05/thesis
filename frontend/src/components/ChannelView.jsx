@@ -2,11 +2,14 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import ReactMarkdown from "react-markdown";
 import { api } from "../api";
 import { useToast } from "./Toast";
+import { SkeletonMessages } from "./ui/Skeleton";
+import EmptyState from "./ui/EmptyState";
 
 const POLL_INTERVAL = 3000;
 const PAGE_SIZE = 50;
 
-export default function ChannelView({ channelId, channelType, scrollToMessageId, onScrollComplete }) {
+export default function ChannelView({ channelId, channelType, projectRole, scrollToMessageId, onScrollComplete }) {
+  const isViewer = projectRole === "viewer";
   const { confirm } = useToast();
   const [messages, setMessages] = useState([]);
   const [content, setContent] = useState("");
@@ -24,6 +27,7 @@ export default function ChannelView({ channelId, channelType, scrollToMessageId,
   const pollingRef = useRef(null);
   const lastMsgIdRef = useRef(null);
   const fileInputRef = useRef(null);
+  const abortRef = useRef(null);
 
   const pollForNew = useCallback(async () => {
     if (!lastMsgIdRef.current) return;
@@ -134,26 +138,40 @@ export default function ChannelView({ channelId, channelType, scrollToMessageId,
     if (isAi) {
       try {
         setStreamingContent("");
+        const controller = new AbortController();
+        abortRef.current = controller;
         const { userMsg, aiMsg } = await api.streamMessage(channelId, text, (chunk) => {
           setStreamingContent((prev) => prev + chunk);
-        });
+        }, { signal: controller.signal });
+        abortRef.current = null;
         setStreamingContent("");
         setMessages((prev) => {
-          const withUser = userMsg ? [...prev, userMsg] : prev;
-          return aiMsg ? [...withUser, aiMsg] : withUser;
+          const existingIds = new Set(prev.map((m) => m.id));
+          const toAdd = [userMsg, aiMsg].filter((m) => m && !existingIds.has(m.id));
+          return toAdd.length > 0 ? [...prev, ...toAdd] : prev;
         });
         const lastMsg = aiMsg || userMsg;
         if (lastMsg) {
           lastMsgIdRef.current = { channelId, id: lastMsg.id };
         }
       } catch (err) {
-        setError(err.message);
-        setStreamingContent("");
+        abortRef.current = null;
+        if (err.name === "AbortError") {
+          // Stream was stopped by user — keep partial content as a message
+          setStreamingContent("");
+        } else {
+          setError(err.message);
+          setStreamingContent("");
+        }
       }
     } else {
       try {
         const newMessages = await api.createMessage(channelId, text);
-        setMessages((prev) => [...prev, ...newMessages]);
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const toAdd = newMessages.filter((m) => !existingIds.has(m.id));
+          return toAdd.length > 0 ? [...prev, ...toAdd] : prev;
+        });
         if (newMessages.length > 0) {
           lastMsgIdRef.current = { channelId, id: newMessages[newMessages.length - 1].id };
         }
@@ -192,11 +210,11 @@ export default function ChannelView({ channelId, channelType, scrollToMessageId,
   if (!channelId)
     return (
       <div className="channel-content">
-        <div className="empty-state">
-          <div className="empty-icon">💬</div>
-          <h3>No channel selected</h3>
-          <p>Select a thread and channel to start, or create a new one with the + button.</p>
-        </div>
+        <EmptyState
+          icon={"\u{1F4AC}"}
+          title="No channel selected"
+          description="Select a thread and channel to start, or create a new one with the + button."
+        />
       </div>
     );
 
@@ -205,11 +223,7 @@ export default function ChannelView({ channelId, channelType, scrollToMessageId,
   return (
     <div className="channel-content">
       <div className="messages">
-        {loading && (
-          <div className="loading-dots">
-            <span></span><span></span><span></span>
-          </div>
-        )}
+        {loading && <SkeletonMessages />}
         {error && <p className="panel-error">{error}</p>}
         {hasMore && (
           <div className="load-more">
@@ -219,11 +233,11 @@ export default function ChannelView({ channelId, channelType, scrollToMessageId,
           </div>
         )}
         {!loading && messages.length === 0 && !streamingContent && (
-          <div className="empty-state">
-            <div className="empty-icon">{isAiChat ? "🤖" : "📝"}</div>
-            <h3>{isAiChat ? "Start a conversation" : "Start taking notes"}</h3>
-            <p>{isAiChat ? "Ask AI anything about your project. It has context from all channels in this thread." : "Add notes, links, or anything you want to remember."}</p>
-          </div>
+          <EmptyState
+            icon={isAiChat ? "\u{1F916}" : "\u{1F4DD}"}
+            title={isAiChat ? "Start a conversation" : "Start taking notes"}
+            description={isAiChat ? "Ask AI anything about your project. It has context from all channels in this thread." : "Add notes, links, or anything you want to remember."}
+          />
         )}
         {messages.map((m) => (
           <div
@@ -330,36 +344,50 @@ export default function ChannelView({ channelId, channelType, scrollToMessageId,
             <span></span><span></span><span></span>
           </div>
         )}
+        {sending && isAiChat && streamingContent && (
+          <button
+            className="stop-generating-btn"
+            onClick={() => abortRef.current?.abort()}
+          >
+            Stop generating
+          </button>
+        )}
         <div ref={bottomRef} />
       </div>
-      <form onSubmit={handleSend} className="message-form">
-        <input
-          ref={fileInputRef}
-          type="file"
-          onChange={handleFileUpload}
-          style={{ display: "none" }}
-          accept="image/*,.pdf,.txt,.csv,.json,.zip"
-        />
-        <button
-          type="button"
-          className="attach-btn"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={sending || uploading}
-          title="Attach file"
-        >
-          {uploading ? "..." : "\uD83D\uDCCE"}
-        </button>
-        <input
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder={isAiChat ? "Message AI..." : "Add a note..."}
-          maxLength={10000}
-          disabled={sending}
-        />
-        <button type="submit" disabled={sending}>
-          {sending ? "..." : "\u2191"}
-        </button>
-      </form>
+      {isViewer ? (
+        <div className="message-form viewer-notice">
+          <span>You have view-only access to this project.</span>
+        </div>
+      ) : (
+        <form onSubmit={handleSend} className="message-form">
+          <input
+            ref={fileInputRef}
+            type="file"
+            onChange={handleFileUpload}
+            style={{ display: "none" }}
+            accept="image/*,.pdf,.txt,.csv,.json,.zip"
+          />
+          <button
+            type="button"
+            className="attach-btn"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={sending || uploading}
+            title="Attach file"
+          >
+            {uploading ? "..." : "\uD83D\uDCCE"}
+          </button>
+          <input
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder={isAiChat ? "Message AI..." : "Add a note..."}
+            maxLength={10000}
+            disabled={sending}
+          />
+          <button type="submit" disabled={sending}>
+            {sending ? "..." : "\u2191"}
+          </button>
+        </form>
+      )}
     </div>
   );
 }

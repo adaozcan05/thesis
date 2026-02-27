@@ -1,0 +1,296 @@
+import json
+import logging
+import os
+import sys
+
+from sqlalchemy.orm import Session
+
+from .. import models, schemas
+
+logger = logging.getLogger(__name__)
+
+# --- OpenAI setup ---
+_openai_key = os.getenv("OPENAI_API_KEY")
+if not _openai_key:
+    print("ERROR: OPENAI_API_KEY environment variable is required.")
+    print("Set it in .env (use a placeholder to start without AI features).")
+    sys.exit(1)
+
+openai_client = None
+if _openai_key != "your-api-key-here":
+    from openai import OpenAI
+    openai_client = OpenAI(api_key=_openai_key)
+else:
+    print("INFO: OPENAI_API_KEY is a placeholder. AI features are disabled.")
+
+# --- Constants ---
+AI_MODEL = "gpt-4o-mini"
+MAX_CONTEXT_CHARS = 60_000  # ~15k tokens approx
+MAX_CHAT_HISTORY = 100
+MAX_SHARED_MESSAGES_PER_CHANNEL = 30
+
+# --- System prompt templates ---
+CHAT_SYSTEM_PROMPT = (
+    "You are a helpful project assistant embedded in a collaborative workspace. "
+    "You have access to shared context from ALL threads and channels in this project, "
+    "including documents, sticky notes, tasks, and chat messages.\n\n"
+    "Guidelines:\n"
+    "- Be concise and actionable in your responses.\n"
+    "- When referencing information from context, mention which thread it came from.\n"
+    "- You can answer questions about documents, notes, tasks, and their status.\n"
+    "- If you're unsure about something, say so rather than guessing.\n"
+    "- Use markdown formatting for structure when helpful.\n"
+)
+
+ASK_SYSTEM_PROMPT = (
+    "You are a project assistant. You answer questions about a project "
+    "using ONLY the messages provided below. Each message has an ID in brackets.\n\n"
+    "Rules:\n"
+    "- Only use information from the provided messages.\n"
+    "- In your response, reference message IDs using [#ID] notation inline.\n"
+    "- If the answer cannot be found in the messages, say so.\n"
+    '- Respond in JSON format: {"answer": "...", "citations": [id1, id2]}\n'
+)
+
+INSIGHT_SYSTEM_PROMPT = (
+    "You extract structured project insights and detect contradictions "
+    "with previous decisions. Be precise and only extract genuinely meaningful insights."
+)
+
+
+def _estimate_tokens(text: str) -> int:
+    """Rough token estimate: ~4 chars per token for English text."""
+    return len(text) // 4
+
+
+def _truncate_to_budget(text: str, max_chars: int) -> str:
+    """Truncate text to fit within character budget, preferring to keep recent content."""
+    if len(text) <= max_chars:
+        return text
+    return text[-max_chars:]
+
+
+def get_project_messages(project_id: int, db: Session, limit: int = 50):
+    """Get recent user messages across all channels in a project."""
+    thread_ids = db.query(models.Thread.id).filter(models.Thread.project_id == project_id).subquery()
+    channel_ids = db.query(models.Channel.id).filter(models.Channel.thread_id.in_(thread_ids)).subquery()
+    return (
+        db.query(models.Message)
+        .filter(
+            models.Message.channel_id.in_(channel_ids),
+            models.Message.role == "user",
+        )
+        .order_by(models.Message.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+
+
+def extract_insights(project_id: int, db: Session):
+    """Extract decisions, open questions, key facts, and contradictions from project messages."""
+    if not openai_client:
+        return
+
+    messages = get_project_messages(project_id, db, limit=50)
+    if not messages:
+        return
+
+    existing = db.query(models.Insight.content).filter(
+        models.Insight.project_id == project_id
+    ).all()
+    existing_set = {row[0].lower().strip() for row in existing}
+
+    existing_decisions = (
+        db.query(models.Insight)
+        .filter(models.Insight.project_id == project_id, models.Insight.type == "decision")
+        .all()
+    )
+    decisions_text = "\n".join(f"- {d.content}" for d in existing_decisions) if existing_decisions else "(none yet)"
+
+    context = "\n".join(f"[msg_id={m.id}] {m.content}" for m in reversed(messages))
+
+    prompt = (
+        "Analyze these project messages and extract structured insights.\n\n"
+        "For each insight, include the msg_id of the message it came from.\n"
+        "Only extract clear, meaningful insights — not every message is insightful.\n"
+        "Skip anything trivial, greetings, or too vague.\n\n"
+        "IMPORTANT — Contradiction detection:\n"
+        "Compare new messages against these existing decisions:\n"
+        f"{decisions_text}\n"
+        "If any message contradicts, reverses, or conflicts with an existing decision, "
+        "add it to the 'contradictions' array. Include WHAT was decided before and HOW the new message contradicts it.\n\n"
+        "Already extracted (do NOT repeat these):\n"
+        + ("\n".join(f"- {c}" for c in list(existing_set)[:30]) if existing_set else "- (none yet)")
+        + "\n\n"
+        f"Messages:\n{context}\n\n"
+        "Respond in JSON:\n"
+        '{"decisions": [{"content": "...", "source_message_id": 123}], '
+        '"open_questions": [{"content": "...", "source_message_id": 456}], '
+        '"key_facts": [{"content": "...", "source_message_id": 789}], '
+        '"contradictions": [{"content": "Previously decided X, but now saying Y", "source_message_id": 101}]}\n'
+        "Return empty arrays if nothing new to extract."
+    )
+
+    try:
+        response = openai_client.chat.completions.create(
+            model=AI_MODEL,
+            messages=[
+                {"role": "system", "content": INSIGHT_SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            response_format={"type": "json_object"},
+        )
+        parsed = json.loads(response.choices[0].message.content)
+    except Exception as e:
+        logger.warning("Insight extraction failed for project %d: %s", project_id, e)
+        return
+
+    type_map = {
+        "decisions": "decision",
+        "open_questions": "open_question",
+        "key_facts": "key_fact",
+        "contradictions": "contradiction",
+    }
+
+    for insight_type, db_type in type_map.items():
+        for item in parsed.get(insight_type, []):
+            content = item.get("content", "").strip()
+            if not content or content.lower() in existing_set:
+                continue
+            insight = models.Insight(
+                project_id=project_id,
+                type=db_type,
+                content=content,
+                source_message_id=item.get("source_message_id"),
+            )
+            db.add(insight)
+            existing_set.add(content.lower())
+
+    db.commit()
+
+
+def _add_section(context_parts: list, total_chars: int, section: str) -> tuple[list, int, bool]:
+    """Add a section to context, respecting the character budget. Returns (parts, total, hit_limit)."""
+    if total_chars + len(section) > MAX_CONTEXT_CHARS:
+        remaining = MAX_CONTEXT_CHARS - total_chars
+        if remaining > 200:
+            context_parts.append(section[:remaining] + "\n[...truncated]")
+        return context_parts, MAX_CONTEXT_CHARS, True
+    context_parts.append(section)
+    return context_parts, total_chars + len(section), False
+
+
+def build_shared_context(channel_id: int, project_id: int, db: Session) -> str:
+    """Build shared context from ALL threads in a project.
+
+    Includes messages from other channels, plus documents, sticky notes,
+    and tasks from every thread. Uses smart truncation to stay within
+    context budget.
+    """
+    project_threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    context_parts = []
+    total_chars = 0
+
+    for t in project_threads:
+        # --- Documents ---
+        docs = (
+            db.query(models.Document)
+            .filter(models.Document.thread_id == t.id, models.Document.is_private == False)
+            .order_by(models.Document.position)
+            .all()
+        )
+        if docs:
+            section = f"\n--- {t.title} > Documents ---\n"
+            for d in docs:
+                section += f"[Document: {d.title}]\n{d.content}\n\n"
+            context_parts, total_chars, hit = _add_section(context_parts, total_chars, section)
+            if hit:
+                break
+
+        # --- Sticky Notes ---
+        notes = (
+            db.query(models.StickyNote)
+            .filter(models.StickyNote.thread_id == t.id, models.StickyNote.is_private == False)
+            .order_by(models.StickyNote.position)
+            .all()
+        )
+        if notes:
+            section = f"\n--- {t.title} > Sticky Notes ---\n"
+            section += "\n".join(f"- {n.content}" for n in notes)
+            context_parts, total_chars, hit = _add_section(context_parts, total_chars, section)
+            if hit:
+                break
+
+        # --- Tasks ---
+        tasks = (
+            db.query(models.Task)
+            .filter(models.Task.thread_id == t.id, models.Task.is_private == False)
+            .order_by(models.Task.position)
+            .all()
+        )
+        if tasks:
+            section = f"\n--- {t.title} > Tasks ---\n"
+            for tk in tasks:
+                status = "done" if tk.done else "open"
+                due = f" (due {tk.due_date})" if tk.due_date else ""
+                section += f"- [{status}] {tk.title}{due}\n"
+            context_parts, total_chars, hit = _add_section(context_parts, total_chars, section)
+            if hit:
+                break
+
+        # --- Channel messages ---
+        thread_channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        for ch in thread_channels:
+            if ch.id == channel_id:
+                continue
+
+            ch_messages = (
+                db.query(models.Message)
+                .filter(models.Message.channel_id == ch.id)
+                .order_by(models.Message.created_at.desc())
+                .limit(MAX_SHARED_MESSAGES_PER_CHANNEL)
+                .all()
+            )
+            ch_messages.reverse()
+
+            if ch_messages:
+                ch_type = "Notes" if ch.type == "note" else "AI Chat"
+                label = f"{t.title} > {ch_type}: {ch.name}"
+                section = f"\n--- {label} ---\n"
+                section += "\n".join(f"[{m.role}] {m.content}" for m in ch_messages)
+
+                context_parts, total_chars, hit = _add_section(context_parts, total_chars, section)
+                if hit:
+                    break
+
+        if total_chars >= MAX_CONTEXT_CHARS:
+            break
+
+    return "\n".join(context_parts) if context_parts else ""
+
+
+def build_system_prompt(shared_context: str) -> str:
+    """Build the system prompt for AI chat."""
+    prompt = CHAT_SYSTEM_PROMPT
+    if shared_context:
+        prompt += f"\nProject-wide context:\n{shared_context}\n"
+    prompt += "\nRespond helpfully and concisely."
+    return prompt
+
+
+def build_openai_messages(system_prompt: str, chat_history):
+    """Build the OpenAI messages array from system prompt and chat history.
+
+    Limits chat history to recent messages to stay within context window.
+    """
+    openai_messages = [{"role": "system", "content": system_prompt}]
+
+    # Take only the most recent messages if history is long
+    history = list(chat_history)
+    if len(history) > MAX_CHAT_HISTORY:
+        history = history[-MAX_CHAT_HISTORY:]
+
+    for m in history:
+        openai_messages.append({"role": m.role, "content": m.content})
+
+    return openai_messages

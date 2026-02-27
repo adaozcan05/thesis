@@ -3,13 +3,18 @@ import { api } from "../api";
 import { useToast } from "./Toast";
 import SearchBar from "./SearchBar";
 import ReactMarkdown from "react-markdown";
+import PrivacyToggle from "./PrivacyToggle";
+import { SkeletonBoard } from "./ui/Skeleton";
+import EmptyState from "./ui/EmptyState";
 
 export default function ProjectBoard({
-  projectId, projectName, projectRole,
+  projectId, projectName, projectRole, currentUserId,
   onOpenChat, onOpenDocument,
   onShowMembers, onShowActivity, onShowAI,
 }) {
   const { confirm } = useToast();
+  const canEdit = projectRole !== "viewer";
+  const canAdmin = projectRole === "owner" || projectRole === "admin";
   const [threads, setThreads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newThreadTitle, setNewThreadTitle] = useState("");
@@ -211,8 +216,13 @@ export default function ProjectBoard({
 
   if (loading) {
     return (
-      <div className="board-loading">
-        <div className="loading-dots"><span></span><span></span><span></span></div>
+      <div className="board">
+        <div className="board-header">
+          <div className="board-header-left">
+            <h2 className="board-title">{projectName}</h2>
+          </div>
+        </div>
+        <SkeletonBoard />
       </div>
     );
   }
@@ -233,6 +243,13 @@ export default function ProjectBoard({
       </div>
 
       <div className="board-columns">
+        {threads.length === 0 && !loading && (
+          <EmptyState
+            icon={"\u{1F4CB}"}
+            title="No threads yet"
+            description="Create your first thread to organize chats, documents, notes, and tasks."
+          />
+        )}
         {threads.map((thread) => (
           <div
             key={thread.id}
@@ -250,7 +267,7 @@ export default function ProjectBoard({
               >
                 &#9733;
               </button>
-              <button className="column-delete" onClick={(e) => handleDeleteThread(e, thread.id)}>&times;</button>
+              {canAdmin && <button className="column-delete" onClick={(e) => handleDeleteThread(e, thread.id)}>&times;</button>}
             </div>
 
             {threadSummary?.threadId === thread.id && (
@@ -270,40 +287,53 @@ export default function ProjectBoard({
               {thread.chats?.map((ch) => (
                 <div
                   key={`ch-${ch.id}`}
-                  className="board-card card-chat"
+                  className={`board-card card-chat ${ch.is_private ? "card-private" : ""}`}
                   onClick={() => onOpenChat(ch.id, thread.id, ch.name)}
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: "chat", id: ch.id, threadId: thread.id })}
                   onDragEnd={handleDragEnd}
                 >
-                  <div className="card-type-badge badge-chat">{ch.type === "ai_chat" ? "AI Chat" : "Note"}</div>
+                  <div className="card-type-badge badge-chat">
+                    {ch.is_private && <span className="private-icon">{"\uD83D\uDD12"}</span>}
+                    {ch.type === "ai_chat" ? "AI Chat" : "Note"}
+                  </div>
                   <div className="card-title">{ch.name}</div>
                   <div className="card-meta">{ch.message_count} messages</div>
-                  <button className="card-delete" onClick={(e) => handleDeleteChat(e, ch.id)}>&times;</button>
+                  {canEdit && ch.created_by_id === currentUserId && (
+                    <PrivacyToggle itemId={ch.id} itemType="chat" isPrivate={ch.is_private} onToggled={() => loadBoard()} />
+                  )}
+                  {canEdit && <button className="card-delete" onClick={(e) => handleDeleteChat(e, ch.id)}>&times;</button>}
                 </div>
               ))}
 
               {thread.documents?.map((doc) => (
                 <div
                   key={`doc-${doc.id}`}
-                  className="board-card card-document"
+                  className={`board-card card-document ${doc.is_private ? "card-private" : ""}`}
                   onClick={() => onOpenDocument(doc.id, thread.id)}
                 >
-                  <div className="card-type-badge badge-doc">Document</div>
+                  <div className="card-type-badge badge-doc">
+                    {doc.is_private && <span className="private-icon">{"\uD83D\uDD12"}</span>}
+                    Document
+                  </div>
                   <div className="card-title">{doc.title}</div>
-                  <button className="card-delete" onClick={(e) => handleDeleteDocument(e, doc.id)}>&times;</button>
+                  {canEdit && doc.created_by_id === currentUserId && (
+                    <PrivacyToggle itemId={doc.id} itemType="document" isPrivate={doc.is_private} onToggled={() => loadBoard()} />
+                  )}
+                  {canEdit && <button className="card-delete" onClick={(e) => handleDeleteDocument(e, doc.id)}>&times;</button>}
                 </div>
               ))}
 
               {thread.sticky_notes?.map((note) => (
                 <div
                   key={`sn-${note.id}`}
-                  className={`board-card card-sticky card-sticky-${note.color}`}
+                  className={`board-card card-sticky card-sticky-${note.color} ${note.is_private ? "card-private" : ""}`}
                   onClick={() => startEditNote(note)}
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: "sticky", id: note.id, threadId: thread.id, content: note.content, color: note.color })}
                   onDragEnd={handleDragEnd}
                 >
+                  {note.is_private && <span className="private-icon card-private-badge">{"\uD83D\uDD12"}</span>}
                   {editingNote === note.id ? (
                     <textarea
                       className="sticky-edit"
@@ -320,14 +350,17 @@ export default function ProjectBoard({
                   ) : (
                     <div className="sticky-content">{note.content}</div>
                   )}
-                  <button className="card-delete" onClick={(e) => handleDeleteStickyNote(e, note.id)}>&times;</button>
+                  {canEdit && note.created_by_id === currentUserId && (
+                    <PrivacyToggle itemId={note.id} itemType="sticky" isPrivate={note.is_private} onToggled={() => loadBoard()} />
+                  )}
+                  {canEdit && <button className="card-delete" onClick={(e) => handleDeleteStickyNote(e, note.id)}>&times;</button>}
                 </div>
               ))}
 
               {thread.tasks?.map((task) => (
                 <div
                   key={`task-${task.id}`}
-                  className={`board-card card-task ${task.done ? "task-done" : ""}`}
+                  className={`board-card card-task ${task.done ? "task-done" : ""} ${task.is_private ? "card-private" : ""}`}
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: "task", id: task.id, threadId: thread.id, title: task.title })}
                   onDragEnd={handleDragEnd}
@@ -378,12 +411,15 @@ export default function ProjectBoard({
                       </div>
                     </div>
                   )}
-                  <button className="card-delete" onClick={(e) => handleDeleteTask(e, task.id)}>&times;</button>
+                  {canEdit && task.created_by_id === currentUserId && (
+                    <PrivacyToggle itemId={task.id} itemType="task" isPrivate={task.is_private} onToggled={() => loadBoard()} />
+                  )}
+                  {canEdit && <button className="card-delete" onClick={(e) => handleDeleteTask(e, task.id)}>&times;</button>}
                 </div>
               ))}
             </div>
 
-            {addingTo?.threadId === thread.id ? (
+            {canEdit && (addingTo?.threadId === thread.id ? (
               <div className="add-card-form">
                 <input
                   value={cardTitle}
@@ -407,20 +443,22 @@ export default function ProjectBoard({
                 <button className="add-card-btn" onClick={() => startAddCard(thread.id, "sticky")}>+ Note</button>
                 <button className="add-card-btn" onClick={() => startAddCard(thread.id, "task")}>+ Task</button>
               </div>
-            )}
+            ))}
           </div>
         ))}
 
-        <div className="board-column board-column-add">
-          <form onSubmit={handleCreateThread} className="add-thread-form">
-            <input
-              value={newThreadTitle}
-              onChange={(e) => setNewThreadTitle(e.target.value)}
-              placeholder="+ Add thread..."
-              maxLength={200}
-            />
-          </form>
-        </div>
+        {canEdit && (
+          <div className="board-column board-column-add">
+            <form onSubmit={handleCreateThread} className="add-thread-form">
+              <input
+                value={newThreadTitle}
+                onChange={(e) => setNewThreadTitle(e.target.value)}
+                placeholder="+ Add thread..."
+                maxLength={200}
+              />
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );

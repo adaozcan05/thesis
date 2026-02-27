@@ -23,6 +23,11 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     email: str
+    display_name: str | None = None
+    avatar_url: str | None = None
+    is_global_admin: bool = False
+    has_password: bool = False
+    oauth_providers: list[str] = []
     created_at: datetime
 
 
@@ -58,6 +63,10 @@ class ChangePasswordRequest(BaseModel):
     current_password: str = Field(..., min_length=1, max_length=128)
     new_password: str = Field(..., min_length=8, max_length=128)
 
+class SetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
 class ThreadRename(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str = Field(..., min_length=1, max_length=200)
@@ -73,6 +82,65 @@ class ProjectRename(BaseModel):
 class MemberInviteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     email: EmailStr
+
+class RoleUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    role: Literal["viewer", "editor", "admin"]
+
+class TransferOwnershipRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    user_id: int
+
+class PrivacyToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    is_private: bool
+
+
+# --- Invite Schemas ---
+
+class InviteCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: EmailStr
+    role: Literal["viewer", "editor", "admin"] = "editor"
+
+class InviteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    project_id: int
+    email: str
+    role: str
+    token: str
+    status: str
+    invited_by: int | None
+    created_at: datetime
+    expires_at: datetime
+
+class InvitePublicOut(BaseModel):
+    project_name: str
+    role: str
+    invited_by_email: str | None
+    expires_at: datetime
+    status: str
+
+
+# --- Admin Schemas ---
+
+class AdminUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    email: str
+    display_name: str | None = None
+    is_global_admin: bool
+    created_at: datetime
+
+class AdminUserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    is_global_admin: bool | None = None
+
+class AdminStatsOut(BaseModel):
+    total_users: int = 0
+    total_projects: int = 0
+    total_messages: int = 0
 
 
 # --- Response Schemas ---
@@ -102,6 +170,8 @@ class ChannelOut(BaseModel):
     thread_id: int
     name: str
     type: str
+    is_private: bool = False
+    created_by_id: int | None = None
     created_at: datetime
 
 class ChannelDetailOut(BaseModel):
@@ -110,6 +180,8 @@ class ChannelDetailOut(BaseModel):
     thread_id: int
     name: str
     type: str
+    is_private: bool = False
+    created_by_id: int | None = None
     message_count: int = 0
     last_message: str | None = None
 
@@ -202,6 +274,8 @@ class StickyNoteOut(BaseModel):
     content: str
     color: str
     position: int
+    is_private: bool = False
+    created_by_id: int | None = None
     created_at: datetime
 
 class TaskCreate(BaseModel):
@@ -227,6 +301,8 @@ class TaskOut(BaseModel):
     done: bool
     due_date: date | None
     position: int
+    is_private: bool = False
+    created_by_id: int | None = None
     created_at: datetime
 
 class DocumentCreate(BaseModel):
@@ -245,6 +321,8 @@ class DocumentOut(BaseModel):
     title: str
     content: str
     position: int
+    is_private: bool = False
+    created_by_id: int | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -270,3 +348,9 @@ class DashboardStats(BaseModel):
 
 class ThreadSummaryResponse(BaseModel):
     summary: str
+
+
+class UserSearchOut(BaseModel):
+    id: int
+    email: str
+    display_name: str | None = None

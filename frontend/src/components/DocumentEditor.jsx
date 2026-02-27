@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { api } from "../api";
+import PrivacyToggle from "./PrivacyToggle";
 
-export default function DocumentEditor({ documentId, onBack }) {
+export default function DocumentEditor({ documentId, projectRole, currentUserId, onBack }) {
+  const isViewer = projectRole === "viewer";
   const [doc, setDoc] = useState(null);
   const [content, setContent] = useState("");
   const [title, setTitle] = useState("");
@@ -69,16 +71,26 @@ export default function DocumentEditor({ documentId, onBack }) {
           onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
           maxLength={200}
           placeholder="Document title..."
+          readOnly={isViewer}
         />
+        {!isViewer && doc.created_by_id === currentUserId && (
+          <PrivacyToggle
+            itemId={documentId}
+            itemType="document"
+            isPrivate={doc.is_private}
+            onToggled={(val) => setDoc((prev) => ({ ...prev, is_private: val }))}
+          />
+        )}
         <div className="doc-save-status">
-          {saving ? "Saving..." : lastSaved ? `Saved ${lastSaved.toLocaleTimeString()}` : ""}
+          {isViewer ? "View only" : saving ? "Saving..." : lastSaved ? `Saved ${lastSaved.toLocaleTimeString()}` : ""}
         </div>
       </div>
       <textarea
         className="doc-content"
         value={content}
-        onChange={handleContentChange}
-        placeholder="Start writing..."
+        onChange={isViewer ? undefined : handleContentChange}
+        placeholder={isViewer ? "" : "Start writing..."}
+        readOnly={isViewer}
       />
     </div>
   );

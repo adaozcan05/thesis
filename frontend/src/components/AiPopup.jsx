@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { api } from "../api";
 import ReactMarkdown from "react-markdown";
+import { SkeletonText } from "./ui/Skeleton";
+import EmptyState from "./ui/EmptyState";
 
 export default function AiPopup({ projectId, onClose, onCitationClick }) {
   const [answer, setAnswer] = useState("");
@@ -71,8 +73,7 @@ export default function AiPopup({ projectId, onClose, onCitationClick }) {
       <div className="ai-popup-content">
         {loading && (
           <div className="ai-loading">
-            <div className="loading-dots"><span></span><span></span><span></span></div>
-            <p>Thinking...</p>
+            <SkeletonText lines={4} />
           </div>
         )}
         {!loading && answer && (
@@ -81,13 +82,14 @@ export default function AiPopup({ projectId, onClose, onCitationClick }) {
             {citations.length > 0 && (
               <div className="ai-citations">
                 <span className="citations-label">Sources:</span>
-                {citations.map((id) => (
+                {citations.map((id, i) => (
                   <button
                     key={id}
                     className="citation-link"
                     onClick={() => onCitationClick?.(id)}
+                    title={`Go to message #${id}`}
                   >
-                    #{id}
+                    [{i + 1}] #{id}
                   </button>
                 ))}
               </div>
@@ -95,9 +97,11 @@ export default function AiPopup({ projectId, onClose, onCitationClick }) {
           </div>
         )}
         {!loading && !answer && (
-          <div className="ai-empty">
-            <p>Ask a question or pick a suggestion above to get AI insights about your project.</p>
-          </div>
+          <EmptyState
+            icon={"\u{2728}"}
+            title="Ask about your project"
+            description="Pick a suggestion above or type your own question to get AI insights."
+          />
         )}
       </div>
 
