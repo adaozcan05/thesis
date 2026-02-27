@@ -1,10 +1,11 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useState } from "react";
 import { api } from "./api";
 import useAuthStore from "./stores/authStore";
 import useProjectStore from "./stores/projectStore";
 import useUIStore from "./stores/uiStore";
 
 import AuthPage from "./components/AuthPage";
+import LandingPage from "./components/LandingPage";
 import Sidebar from "./components/Sidebar";
 import Dashboard from "./components/Dashboard";
 import ProjectView from "./components/ProjectView";
@@ -22,6 +23,28 @@ import CommandPalette from "./components/CommandPalette";
 import "./index.css";
 
 function App() {
+  const [authScreen, setAuthScreen] = useState("landing"); // "landing" | "login" | "register"
+
+  // Push a history entry when navigating between pre-auth screens so the
+  // browser back button works within the app instead of leaving to Google/GitHub.
+  const goToAuthScreen = useCallback((screen) => {
+    window.history.pushState({ authScreen: screen }, "");
+    setAuthScreen(screen);
+  }, []);
+
+  // Handle browser back/forward
+  useEffect(() => {
+    const onPop = (e) => {
+      const screen = e.state?.authScreen;
+      if (screen) setAuthScreen(screen);
+      else setAuthScreen("landing");
+    };
+    window.addEventListener("popstate", onPop);
+    // Seed the initial history entry
+    window.history.replaceState({ authScreen: "landing" }, "");
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   const { user, loggedIn, inviteToken, init, login, logout, clearInvite } = useAuthStore();
   const {
     projects, projectId, projectName, projectRole,
@@ -72,6 +95,7 @@ function App() {
   const handleLogout = () => {
     logout();
     reset();
+    goToAuthScreen("landing");
   };
 
   // Invite flow
@@ -98,7 +122,21 @@ function App() {
   }
 
   if (!loggedIn) {
-    return <AuthPage onLogin={login} />;
+    if (authScreen === "landing") {
+      return (
+        <LandingPage
+          onLogin={() => goToAuthScreen("login")}
+          onRegister={() => goToAuthScreen("register")}
+        />
+      );
+    }
+    return (
+      <AuthPage
+        initialMode={authScreen}
+        onLogin={login}
+        onBack={() => goToAuthScreen("landing")}
+      />
+    );
   }
 
   if (showProfile) {
