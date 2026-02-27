@@ -3,7 +3,7 @@ import useProjectStore from "../stores/projectStore";
 import Tabs from "./ui/Tabs";
 import SearchBar from "./SearchBar";
 import ProjectOverview from "./ProjectOverview";
-import ProjectBoard from "./ProjectBoard";
+import CanvasBoard from "./CanvasBoard";
 
 export default function ProjectView({
   projectId, projectName, projectRole, currentUserId,
@@ -46,17 +46,13 @@ export default function ProjectView({
         />
       )}
       {projectTab === "board" && (
-        <ProjectBoard
+        <CanvasBoard
           projectId={projectId}
           projectName={projectName}
           projectRole={projectRole}
           currentUserId={currentUserId}
           onOpenChat={onOpenChat}
           onOpenDocument={onOpenDocument}
-          onShowMembers={onShowMembers}
-          onShowActivity={onShowActivity}
-          onShowAI={onShowAI}
-          hideHeader
         />
       )}
     </div>

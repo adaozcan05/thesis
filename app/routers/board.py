@@ -86,3 +86,17 @@ def get_board(request: Request, project_id: int, current_user: models.User = Dep
             sticky_notes=sticky_notes, tasks=task_outs,
         ))
     return schemas.BoardOut(threads=result)
+
+
+@router.get("/projects/{project_id}/canvas")
+def get_canvas(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project, _ = _require_role(project_id, current_user, db, "viewer")
+    return {"canvas_data": project.canvas_data}
+
+
+@router.put("/projects/{project_id}/canvas")
+def save_canvas(request: Request, project_id: int, body: schemas.CanvasUpdate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    project, _ = _require_role(project_id, current_user, db, "editor")
+    project.canvas_data = body.canvas_data
+    db.commit()
+    return {"ok": True}

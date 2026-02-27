@@ -5196,3 +5196,532 @@ button:disabled {
     display: none;
   }
 }
+
+
+/* ──────────────────────────────────────────────────────────────
+   CANVAS BOARD
+   ────────────────────────────────────────────────────────────── */
+
+.canvas-board {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.canvas-board-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* ── Toolbar ── */
+
+.canvas-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 4px;
+  box-shadow: var(--shadow-md);
+}
+
+.canvas-toolbar-btn {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 12px;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.canvas-toolbar-btn:hover {
+  background: var(--surface-2);
+}
+
+/* ── Thread Node ── */
+
+.thread-node {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  min-width: 220px;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  box-shadow: var(--shadow-sm);
+}
+
+.thread-node-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+}
+
+.thread-node-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.thread-node-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+
+.thread-node-btn {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+  border-radius: 4px;
+  transition: color var(--transition), background var(--transition);
+}
+
+.thread-node-btn:hover {
+  color: var(--danger);
+  background: var(--danger-subtle);
+}
+
+/* ── Thread Items ── */
+
+.thread-node-items {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.thread-node-empty {
+  padding: 16px 12px;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.thread-node-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background var(--transition);
+  position: relative;
+}
+
+.thread-node-item:hover {
+  background: var(--accent-subtle);
+}
+
+.item-icon {
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.item-name {
+  font-size: 12px;
+  color: var(--text);
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-name-done {
+  text-decoration: line-through;
+  color: var(--text-dim);
+}
+
+.item-meta {
+  font-size: 10px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.item-delete {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 0 2px;
+  opacity: 0;
+  transition: opacity var(--transition), color var(--transition);
+  flex-shrink: 0;
+}
+
+.thread-node-item:hover .item-delete {
+  opacity: 1;
+}
+
+.item-delete:hover {
+  color: var(--danger);
+}
+
+.item-task-check {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.item-task-check input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.item-task-done {
+  opacity: 0.6;
+}
+
+.item-sticky-yellow { border-left: 3px solid #F5C542; }
+.item-sticky-blue { border-left: 3px solid #4A9FD9; }
+.item-sticky-green { border-left: 3px solid #4CAF50; }
+.item-sticky-pink { border-left: 3px solid #E91E63; }
+
+/* ── Thread Footer (Add buttons) ── */
+
+.thread-node-footer {
+  padding: 6px 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.thread-node-add-btns {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.thread-node-add-btns button {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 4px;
+  transition: background var(--transition), color var(--transition);
+}
+
+.thread-node-add-btns button:hover {
+  background: var(--accent-subtle);
+  color: var(--text);
+}
+
+.thread-node-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.thread-node-add-form input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  font-family: var(--font-sans);
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.thread-node-add-form input:focus {
+  border-color: var(--accent);
+}
+
+.thread-node-add-actions {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.thread-node-add-actions button {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 11px;
+  font-family: var(--font-sans);
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.thread-node-add-actions button:first-child {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.thread-node-add-actions button:first-child:hover {
+  background: var(--accent-hover);
+}
+
+/* ── Canvas Sticky Note ── */
+
+.canvas-sticky {
+  min-width: 120px;
+  min-height: 80px;
+  padding: 24px 14px 14px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  position: relative;
+  height: 100%;
+  box-shadow: var(--shadow-sm);
+}
+
+.canvas-sticky-yellow { background: #FFF8DC; color: #5D4E37; border: 1px solid #F0E6B8; }
+.canvas-sticky-blue { background: #E3F2FD; color: #1A3A5C; border: 1px solid #BBDEFB; }
+.canvas-sticky-green { background: #E8F5E9; color: #1B5E20; border: 1px solid #C8E6C9; }
+.canvas-sticky-pink { background: #FCE4EC; color: #6A1B3C; border: 1px solid #F8BBD0; }
+
+[data-theme="dark"] .canvas-sticky-yellow { background: #3E3A2A; color: #F5E6B8; border-color: #5D5030; }
+[data-theme="dark"] .canvas-sticky-blue { background: #1A2A3A; color: #B8D4F0; border-color: #2A4A6A; }
+[data-theme="dark"] .canvas-sticky-green { background: #1A2E1A; color: #B8E6C0; border-color: #2A4E2A; }
+[data-theme="dark"] .canvas-sticky-pink { background: #3A1A2A; color: #F0B8D4; border-color: #5A2A4A; }
+
+.canvas-sticky-delete {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  background: none;
+  border: none;
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition);
+  color: inherit;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.canvas-sticky:hover .canvas-sticky-delete {
+  opacity: 0.6;
+}
+
+.canvas-sticky-delete:hover {
+  opacity: 1 !important;
+}
+
+.canvas-sticky-content {
+  cursor: text;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  min-height: 40px;
+}
+
+.canvas-sticky-edit {
+  width: 100%;
+  height: 100%;
+  min-height: 40px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 13px;
+  font-family: var(--font-sans);
+  resize: none;
+  outline: none;
+  line-height: 1.5;
+}
+
+/* ── Folder Node ── */
+
+.folder-node {
+  width: 100%;
+  height: 100%;
+  min-width: 300px;
+  min-height: 200px;
+  border: 2px dashed var(--border-visible);
+  border-radius: var(--radius-lg);
+  background: var(--accent-subtle);
+  position: relative;
+}
+
+.folder-node-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+}
+
+.folder-node-title {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: text;
+}
+
+.folder-node-input {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  outline: none;
+  flex: 1;
+}
+
+.folder-node-delete {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 4px;
+  opacity: 0;
+  transition: opacity var(--transition), color var(--transition);
+}
+
+.folder-node:hover .folder-node-delete {
+  opacity: 1;
+}
+
+.folder-node-delete:hover {
+  color: var(--danger);
+}
+
+/* ── React Flow Overrides ── */
+
+.react-flow__background {
+  background: var(--bg) !important;
+}
+
+.react-flow__background pattern line {
+  stroke: var(--border-subtle) !important;
+}
+
+.react-flow__background pattern circle {
+  fill: var(--border) !important;
+}
+
+.react-flow__controls {
+  border-radius: var(--radius-md) !important;
+  overflow: hidden;
+  box-shadow: var(--shadow-md) !important;
+  border: 1px solid var(--border) !important;
+}
+
+.react-flow__controls button {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  color: var(--text) !important;
+  fill: var(--text) !important;
+  width: 28px !important;
+  height: 28px !important;
+}
+
+.react-flow__controls button:hover {
+  background: var(--surface-2) !important;
+}
+
+.react-flow__controls button svg {
+  fill: var(--text-secondary) !important;
+}
+
+.react-flow__minimap {
+  background: var(--surface) !important;
+  border-radius: var(--radius-md) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: var(--shadow-md) !important;
+  overflow: hidden;
+}
+
+.react-flow__minimap-mask {
+  fill: var(--accent-subtle) !important;
+}
+
+.react-flow__minimap-node {
+  fill: var(--surface-3) !important;
+  stroke: var(--border-visible) !important;
+}
+
+/* Handles */
+.react-flow__handle {
+  width: 8px !important;
+  height: 8px !important;
+  background: var(--accent) !important;
+  border: 2px solid var(--surface) !important;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.react-flow__node:hover .react-flow__handle {
+  opacity: 1;
+}
+
+.react-flow__handle-connecting {
+  opacity: 1 !important;
+}
+
+/* Edges */
+.react-flow__edge-path {
+  stroke: var(--accent) !important;
+  stroke-width: 2px;
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--text) !important;
+  stroke-width: 3px;
+}
+
+.react-flow__connection-line {
+  stroke: var(--accent) !important;
+  stroke-width: 2px;
+}
+
+.react-flow__edge .react-flow__edge-text {
+  font-size: 11px;
+}
+
+/* Selection */
+.react-flow__node.selected .thread-node {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.react-flow__node.selected .canvas-sticky {
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.react-flow__node.selected .folder-node {
+  border-color: var(--accent);
+}
+
+/* Arrow marker */
+.react-flow__arrowhead polyline {
+  stroke: var(--accent) !important;
+  fill: var(--accent) !important;
+}

@@ -288,6 +288,14 @@ export const api = {
   // Board
   getBoard: (projectId) => request(`/projects/${projectId}/board`),
 
+  // Canvas
+  getCanvas: (projectId) => request(`/projects/${projectId}/canvas`),
+  saveCanvas: (projectId, canvasData) =>
+    request(`/projects/${projectId}/canvas`, {
+      method: "PUT",
+      body: JSON.stringify({ canvas_data: canvasData }),
+    }),
+
   // Thread summarize
   summarizeThread: (threadId) =>
     request(`/threads/${threadId}/summarize`, { method: "POST" }),

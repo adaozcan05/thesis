@@ -89,6 +89,17 @@ app.include_router(admin.router)
 
 # --- Startup ---
 @app.on_event("startup")
+def ensure_canvas_column():
+    """Add canvas_data column to projects table if it doesn't exist."""
+    from sqlalchemy import inspect, text
+    inspector = inspect(engine)
+    columns = [c['name'] for c in inspector.get_columns('projects')]
+    if 'canvas_data' not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE projects ADD COLUMN canvas_data JSON"))
+
+
+@app.on_event("startup")
 def backfill_memberships():
     """Create ProjectMember rows for existing projects that don't have them."""
     db = SessionLocal()

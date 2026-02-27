@@ -350,6 +350,11 @@ class ThreadSummaryResponse(BaseModel):
     summary: str
 
 
+class CanvasUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    canvas_data: dict | None = None
+
+
 class UserSearchOut(BaseModel):
     id: int
     email: str

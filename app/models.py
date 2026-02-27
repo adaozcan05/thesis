@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Text, UniqueConstraint, Boolean
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Text, UniqueConstraint, Boolean, JSON
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from .db import Base
@@ -22,6 +22,8 @@ class Project(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(200), nullable=False)
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+
+    canvas_data = Column(JSON, nullable=True)
 
     owner = relationship("User", back_populates="projects")
     threads = relationship("Thread", back_populates="project", cascade="all, delete-orphan")
