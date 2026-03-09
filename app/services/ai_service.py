@@ -57,6 +57,43 @@ INSIGHT_SYSTEM_PROMPT = (
     "with previous decisions. Be precise and only extract genuinely meaningful insights."
 )
 
+BRIEFING_SYSTEM_PROMPT = (
+    "You are a project intelligence assistant. Generate a comprehensive project briefing "
+    "based on the data provided. Be concise, specific, and actionable.\n\n"
+    "Output JSON with these sections:\n"
+    '{"sections": [\n'
+    '  {"title": "What Changed Recently", "items": ["..."]},\n'
+    '  {"title": "Blocked Workstreams", "items": ["..."]},\n'
+    '  {"title": "Decisions Made", "items": ["..."]},\n'
+    '  {"title": "Who Is Working on What", "items": ["..."]},\n'
+    '  {"title": "Open Questions", "items": ["..."]},\n'
+    '  {"title": "Attention Signals", "items": ["..."]}\n'
+    '],\n'
+    '"raw_markdown": "A full markdown briefing combining all sections"}\n\n'
+    "Rules:\n"
+    "- Only include sections that have actual content.\n"
+    "- For 'What Changed Recently', focus on the last 24-48 hours.\n"
+    "- For 'Attention Signals', flag: threads with no recent activity, overdue tasks, unanswered questions.\n"
+    "- Be factual. Do not invent information not in the provided data.\n"
+    "- Keep each item to 1-2 sentences max.\n"
+)
+
+DAILY_SUMMARY_SYSTEM_PROMPT = (
+    "You are a project assistant generating a daily standup-style summary. "
+    "Based on the project data provided, create a summary covering:\n\n"
+    "1. What each team member did (based on their messages and activity)\n"
+    "2. What changed (new threads, completed tasks, new documents)\n"
+    "3. What is blocked\n"
+    "4. What needs attention today\n\n"
+    "Output JSON:\n"
+    '{"summary_markdown": "Full markdown summary with headers and bullet points"}\n\n'
+    "Rules:\n"
+    "- Group activity by person where possible.\n"
+    "- Be concise and actionable.\n"
+    "- Highlight blockers prominently.\n"
+    "- Do not fabricate information.\n"
+)
+
 
 def _estimate_tokens(text: str) -> int:
     """Rough token estimate: ~4 chars per token for English text."""
@@ -294,3 +331,131 @@ def build_openai_messages(system_prompt: str, chat_history):
         openai_messages.append({"role": m.role, "content": m.content})
 
     return openai_messages
+
+
+def generate_briefing(project_id: int, db: Session) -> dict:
+    """Generate an AI-powered project briefing."""
+    if not openai_client:
+        return {"sections": [], "raw_markdown": "AI features are disabled."}
+
+    from datetime import datetime, timedelta
+
+    threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    cutoff = datetime.utcnow() - timedelta(hours=48)
+
+    context_parts = ["=== THREADS ==="]
+    for t in threads:
+        owner_email = t.owner.email if t.owner else "unassigned"
+        status = getattr(t, "status", "active")
+        context_parts.append(f"Thread: {t.title} | Owner: {owner_email} | Status: {status}")
+
+        channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        for ch in channels:
+            recent_msgs = (
+                db.query(models.Message)
+                .filter(models.Message.channel_id == ch.id, models.Message.created_at >= cutoff)
+                .order_by(models.Message.created_at.desc())
+                .limit(10)
+                .all()
+            )
+            for m in reversed(recent_msgs):
+                context_parts.append(f"  [{m.role}] ({m.created_at.strftime('%Y-%m-%d %H:%M')}): {m.content[:200]}")
+
+        tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).all()
+        for tk in tasks:
+            status_str = "done" if tk.done else "open"
+            due = f" (due {tk.due_date})" if tk.due_date else ""
+            assignee = tk.assignee.email if tk.assignee else "unassigned"
+            context_parts.append(f"  Task [{status_str}]: {tk.title}{due} - assigned to {assignee}")
+
+        docs = db.query(models.Document).filter(models.Document.thread_id == t.id).all()
+        for d in docs:
+            context_parts.append(f"  Document: {d.title} (updated {d.updated_at.strftime('%Y-%m-%d')})")
+
+    insights = db.query(models.Insight).filter(models.Insight.project_id == project_id).all()
+    if insights:
+        context_parts.append("\n=== INSIGHTS ===")
+        for i in insights:
+            context_parts.append(f"  [{i.type}]: {i.content}")
+
+    members = db.query(models.ProjectMember).filter(models.ProjectMember.project_id == project_id).all()
+    context_parts.append("\n=== TEAM MEMBERS ===")
+    for m in members:
+        user = db.get(models.User, m.user_id)
+        if user:
+            context_parts.append(f"  {user.email} ({m.role})")
+
+    context = "\n".join(context_parts)
+    context = _truncate_to_budget(context, MAX_CONTEXT_CHARS)
+
+    try:
+        response = openai_client.chat.completions.create(
+            model=AI_MODEL,
+            messages=[
+                {"role": "system", "content": BRIEFING_SYSTEM_PROMPT},
+                {"role": "user", "content": f"Generate a briefing for this project:\n\n{context}"},
+            ],
+            response_format={"type": "json_object"},
+        )
+        return json.loads(response.choices[0].message.content)
+    except Exception as e:
+        logger.warning("Briefing generation failed for project %d: %s", project_id, e)
+        return {"sections": [], "raw_markdown": "Failed to generate briefing. Please try again."}
+
+
+def generate_daily_summary(project_id: int, db: Session) -> dict:
+    """Generate a daily standup-style summary."""
+    if not openai_client:
+        return {"summary_markdown": "AI features are disabled."}
+
+    from datetime import datetime, timedelta
+
+    cutoff = datetime.utcnow() - timedelta(hours=24)
+    threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    context_parts = ["=== PROJECT ACTIVITY (Last 24 Hours) ==="]
+
+    for t in threads:
+        status = getattr(t, "status", "active")
+        owner_email = t.owner.email if t.owner else "unassigned"
+        context_parts.append(f"\nThread: {t.title} (status: {status}, owner: {owner_email})")
+
+        channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        for ch in channels:
+            recent_msgs = (
+                db.query(models.Message)
+                .filter(models.Message.channel_id == ch.id, models.Message.created_at >= cutoff)
+                .order_by(models.Message.created_at.asc())
+                .all()
+            )
+            for m in recent_msgs:
+                context_parts.append(f"  [{m.role}] {m.content[:200]}")
+
+        tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).all()
+        for tk in tasks:
+            status_str = "done" if tk.done else "open"
+            due = f" (due {tk.due_date})" if tk.due_date else ""
+            context_parts.append(f"  Task [{status_str}]: {tk.title}{due}")
+
+    members = db.query(models.ProjectMember).filter(models.ProjectMember.project_id == project_id).all()
+    context_parts.append("\n=== TEAM ===")
+    for m in members:
+        user = db.get(models.User, m.user_id)
+        if user:
+            context_parts.append(f"  {user.email}")
+
+    context = "\n".join(context_parts)
+    context = _truncate_to_budget(context, MAX_CONTEXT_CHARS)
+
+    try:
+        response = openai_client.chat.completions.create(
+            model=AI_MODEL,
+            messages=[
+                {"role": "system", "content": DAILY_SUMMARY_SYSTEM_PROMPT},
+                {"role": "user", "content": context},
+            ],
+            response_format={"type": "json_object"},
+        )
+        return json.loads(response.choices[0].message.content)
+    except Exception as e:
+        logger.warning("Daily summary failed for project %d: %s", project_id, e)
+        return {"summary_markdown": "Failed to generate summary. Please try again."}

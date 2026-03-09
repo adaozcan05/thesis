@@ -310,6 +310,17 @@ export const api = {
   summarizeThread: (threadId) =>
     request(`/threads/${threadId}/summarize`, { method: "POST" }),
 
+  // Thread update (status, owner, title)
+  updateThread: (id, data) =>
+    request(`/threads/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+
+  // Briefing
+  getBriefing: (projectId) =>
+    request(`/projects/${projectId}/briefing`, { method: "POST" }),
+
+  getDailySummary: (projectId) =>
+    request(`/projects/${projectId}/daily-summary`, { method: "POST" }),
+
   // Sticky Notes
   createStickyNote: (threadId, content, color = "yellow") =>
     request(`/threads/${threadId}/sticky-notes`, {
@@ -343,4 +354,19 @@ export const api = {
     request(`/documents/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteDocument: (id) =>
     request(`/documents/${id}`, { method: "DELETE" }),
+
+  // Feed
+  getFeed: (projectId) => request(`/projects/${projectId}/feed`),
+  markProjectSeen: (projectId) =>
+    request(`/projects/${projectId}/seen`, { method: "POST" }),
+
+  // AI Snapshots
+  getProjectSnapshot: (projectId) =>
+    request(`/projects/${projectId}/ai/snapshot`, { method: "POST" }),
+  getLatestProjectSnapshot: (projectId) =>
+    request(`/projects/${projectId}/ai/snapshot/latest`),
+  whatShouldIDo: (projectId) =>
+    request(`/projects/${projectId}/ai/what-should-i-do`, { method: "POST" }),
+  getThreadSnapshot: (threadId) =>
+    request(`/threads/${threadId}/ai/snapshot`, { method: "POST" }),
 };

@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { api } from "../api";
 import useProjectStore from "../stores/projectStore";
-import Tabs from "./ui/Tabs";
 import SearchBar from "./SearchBar";
-import ProjectOverview from "./ProjectOverview";
+import ThreadListView from "./ThreadListView";
+import ProjectFeed from "./ProjectFeed";
 import CanvasBoard from "./CanvasBoard";
+import WhatShouldIDoModal from "./WhatShouldIDoModal";
 
 export default function ProjectView({
   projectId, projectName, projectRole, currentUserId,
@@ -11,38 +13,36 @@ export default function ProjectView({
   onShowMembers, onShowActivity, onShowAI,
 }) {
   const projectTab = useProjectStore((s) => s.projectTab);
-  const setProjectTab = useProjectStore((s) => s.setProjectTab);
+  const [showWsid, setShowWsid] = useState(false);
 
   return (
     <div className="project-view">
+      {/* Minimal header — just actions, no tabs (tabs are in sidebar now) */}
       <div className="project-view-header">
         <div className="project-view-header-left">
           <h2 className="project-view-title">{projectName}</h2>
         </div>
-        <Tabs
-          tabs={[
-            { id: "overview", label: "Overview" },
-            { id: "board", label: "Board" },
-          ]}
-          selected={projectTab}
-          onSelect={setProjectTab}
-          className="project-view-tabs"
-        />
         <div className="project-view-header-right">
           <SearchBar projectId={projectId} onResultClick={() => {}} />
-          <button className="board-action-btn" onClick={onShowActivity}>Activity</button>
-          <button className="board-action-btn" onClick={onShowMembers}>Members</button>
-          <button className="board-action-btn board-ai-btn" onClick={onShowAI}>AI</button>
-          <button className="board-action-btn" onClick={() => api.exportProject(projectId)}>Export</button>
+          <button className="pv-action" onClick={() => setShowWsid(true)}>Focus</button>
+          <button className="pv-action" onClick={onShowMembers}>Members</button>
+          <button className="pv-action" onClick={onShowAI}>AI</button>
         </div>
       </div>
 
-      {projectTab === "overview" && (
-        <ProjectOverview
+      {projectTab === "list" && (
+        <ThreadListView
+          projectId={projectId}
+          projectRole={projectRole}
+          currentUserId={currentUserId}
+        />
+      )}
+      {projectTab === "feed" && (
+        <ProjectFeed
           projectId={projectId}
           projectName={projectName}
           projectRole={projectRole}
-          onOpenChat={onOpenChat}
+          currentUserId={currentUserId}
         />
       )}
       {projectTab === "board" && (
@@ -53,6 +53,13 @@ export default function ProjectView({
           currentUserId={currentUserId}
           onOpenChat={onOpenChat}
           onOpenDocument={onOpenDocument}
+        />
+      )}
+
+      {showWsid && (
+        <WhatShouldIDoModal
+          projectId={projectId}
+          onClose={() => setShowWsid(false)}
         />
       )}
     </div>

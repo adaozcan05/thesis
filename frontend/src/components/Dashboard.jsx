@@ -1,7 +1,5 @@
 import { useState, useEffect } from "react";
 import { api } from "../api";
-import ReactMarkdown from "react-markdown";
-import { SkeletonStats } from "./ui/Skeleton";
 import EmptyState from "./ui/EmptyState";
 
 const PROJECT_COLORS = [
@@ -14,16 +12,39 @@ const PROJECT_COLORS = [
 ];
 
 export default function Dashboard({ user, projects, onSelectProject, onCreateProject }) {
-  const [stats, setStats]               = useState(null);
-  const [aiSummary, setAiSummary]       = useState("");
-  const [aiLoading, setAiLoading]       = useState(false);
+  const [attention, setAttention] = useState(null);
+  const [attentionLoading, setAttentionLoading] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [showNewProject, setShowNewProject] = useState(false);
   const lastChat = JSON.parse(localStorage.getItem("last_chat") || "null");
 
   useEffect(() => {
-    api.getDashboardStats().then(setStats).catch(console.error);
-  }, []);
+    if (projects.length === 0) return;
+    setAttentionLoading(true);
+    Promise.all(
+      projects.map(p => api.getFeed(p.id).then(feed => ({ ...feed, projectId: p.id, projectName: p.name })).catch(() => null))
+    ).then(feeds => {
+      const merged = { blocked: [], waiting: [], recent: [] };
+      for (const f of feeds) {
+        if (!f) continue;
+        for (const s of (f.needs_attention || [])) {
+          if (s.type === "blocked_thread" || s.type === "overdue_task") {
+            merged.blocked.push({ ...s, projectName: f.projectName, projectId: f.projectId });
+          }
+        }
+        for (const w of (f.your_work || [])) {
+          if (w.open_tasks > 0) {
+            merged.waiting.push({ ...w, projectName: f.projectName, projectId: f.projectId });
+          }
+        }
+        for (const c of (f.recent_changes || [])) {
+          merged.recent.push({ ...c, projectName: f.projectName, projectId: f.projectId });
+        }
+      }
+      setAttention(merged);
+      setAttentionLoading(false);
+    });
+  }, [projects]);
 
   const greeting = () => {
     const h = new Date().getHours();
@@ -36,23 +57,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
     weekday: "long", month: "long", day: "numeric",
   });
 
-  const userName = user?.full_name?.split(" ")[0] || user?.email?.split("@")[0] || "";
-
-  const handleAiSummary = async () => {
-    if (aiLoading || !projects.length) return;
-    setAiLoading(true);
-    setAiSummary("");
-    try {
-      const res = await api.askProject(
-        projects[0].id,
-        "Give a brief overview of what's happening across the project. Highlight any recent activity, open tasks, or key decisions."
-      );
-      setAiSummary(res.answer);
-    } catch {
-      setAiSummary("Could not load AI summary.");
-    }
-    setAiLoading(false);
-  };
+  const userName = user?.display_name?.split(" ")[0] || user?.email?.split("@")[0] || "";
 
   const handleCreateProject = () => {
     if (!newProjectName.trim()) return;
@@ -62,6 +67,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
   };
 
   const hasProjects = projects.length > 0;
+  const hasAttention = attention && (attention.blocked.length > 0 || attention.waiting.length > 0 || attention.recent.length > 0);
 
   return (
     <div className="db-page">
@@ -69,7 +75,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
       {/* ── Header ── */}
       <div className="db-header">
         <div>
-          <h1 className="db-greeting">{greeting()}{userName ? `, ${userName}` : ""} 👋</h1>
+          <h1 className="db-greeting">{greeting()}{userName ? `, ${userName}` : ""}</h1>
           <p className="db-date">{today}</p>
         </div>
         <button className="db-new-project-btn" onClick={() => setShowNewProject(v => !v)}>
@@ -83,7 +89,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
           <input
             className="db-new-project-input"
             type="text"
-            placeholder="e.g. Product Launch Q3, Client Research, Sprint 12…"
+            placeholder="e.g. Product Launch Q3, Client Research, Sprint 12..."
             value={newProjectName}
             onChange={e => setNewProjectName(e.target.value)}
             onKeyDown={e => {
@@ -101,36 +107,6 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
         </div>
       )}
 
-      {/* ── Stats ── */}
-      {!stats ? (
-        <SkeletonStats count={4} />
-      ) : (
-        <div className="db-stats">
-          <div className="db-stat">
-            <span className="db-stat-icon">📁</span>
-            <span className="db-stat-value">{stats.total_projects}</span>
-            <span className="db-stat-label">Projects</span>
-          </div>
-          <div className="db-stat">
-            <span className="db-stat-icon">🗂️</span>
-            <span className="db-stat-value">{stats.total_threads}</span>
-            <span className="db-stat-label">Topics</span>
-          </div>
-          <div className="db-stat">
-            <span className="db-stat-icon">💬</span>
-            <span className="db-stat-value">{stats.total_messages}</span>
-            <span className="db-stat-label">AI Messages</span>
-          </div>
-          <div className="db-stat">
-            <span className="db-stat-icon">✅</span>
-            <span className="db-stat-value">
-              {stats.total_tasks > 0 ? `${stats.tasks_done}/${stats.total_tasks}` : "—"}
-            </span>
-            <span className="db-stat-label">Tasks Done</span>
-          </div>
-        </div>
-      )}
-
       {/* ── Resume last chat ── */}
       {lastChat && (
         <button
@@ -142,14 +118,14 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
             }, 100);
           }}
         >
-          <span className="db-resume-icon">↩</span>
+          <span className="db-resume-icon">&larr;</span>
           <div className="db-resume-text">
             <span className="db-resume-label">Pick up where you left off</span>
             <span className="db-resume-name">
-              {lastChat.channelName || "Last chat"} · {lastChat.projectName}
+              {lastChat.channelName || "Last chat"} &middot; {lastChat.projectName}
             </span>
           </div>
-          <span className="db-resume-arrow">→</span>
+          <span className="db-resume-arrow">&rarr;</span>
         </button>
       )}
 
@@ -182,7 +158,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
             </div>
           </div>
           <EmptyState
-            icon={"🧠"}
+            icon="&#x1F9E0;"
             title="You have no projects yet"
             description="Create your first project to get started."
             actionLabel="Create your first project"
@@ -194,9 +170,68 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
       {/* ── Main content ── */}
       {hasProjects && (
         <div className="db-body">
-
-          {/* Projects list */}
           <div className="db-projects">
+
+            {/* ── Needs Your Attention ── */}
+            {hasAttention && (
+              <div className="db-attention">
+                <div className="db-section-label">Needs Your Attention</div>
+                <div className="db-attention-cards">
+                  {attention.blocked.slice(0, 3).map((s, i) => (
+                    <div
+                      key={`b-${i}`}
+                      className="db-attention-card db-attention-blocked"
+                      onClick={() => {
+                        const p = projects.find(pr => pr.id === s.projectId);
+                        if (p) onSelectProject(p.id, p.name, p.role);
+                      }}
+                    >
+                      <div className="db-attention-card-type">
+                        {s.type === "blocked_thread" ? "Blocked" : "Overdue"}
+                      </div>
+                      <div className="db-attention-card-title">{s.title}</div>
+                      <div className="db-attention-card-project">{s.projectName}</div>
+                    </div>
+                  ))}
+                  {attention.waiting.slice(0, 3).map((w, i) => (
+                    <div
+                      key={`w-${i}`}
+                      className="db-attention-card db-attention-waiting"
+                      onClick={() => {
+                        const p = projects.find(pr => pr.id === w.projectId);
+                        if (p) onSelectProject(p.id, p.name, p.role);
+                      }}
+                    >
+                      <div className="db-attention-card-type">Your Thread</div>
+                      <div className="db-attention-card-title">{w.thread_title}</div>
+                      <div className="db-attention-card-project">
+                        {w.open_tasks} open task{w.open_tasks !== 1 ? "s" : ""} &middot; {w.projectName}
+                      </div>
+                    </div>
+                  ))}
+                  {attention.recent.slice(0, 3).map((c, i) => (
+                    <div
+                      key={`r-${i}`}
+                      className="db-attention-card db-attention-recent"
+                      onClick={() => {
+                        const p = projects.find(pr => pr.id === c.projectId);
+                        if (p) onSelectProject(p.id, p.name, p.role);
+                      }}
+                    >
+                      <div className="db-attention-card-type">New Activity</div>
+                      <div className="db-attention-card-title">{c.thread_title}</div>
+                      <div className="db-attention-card-project">{c.description} &middot; {c.projectName}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {attentionLoading && !attention && (
+              <div className="db-attention-loading">Loading signals...</div>
+            )}
+
+            {/* ── Projects list ── */}
             <div className="db-section-label">Your Projects</div>
             <div className="db-project-grid">
               {projects.map((p, i) => {
@@ -217,7 +252,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
                       <div className="db-project-name">{p.name}</div>
                       <div className="db-project-role">{p.role}</div>
                     </div>
-                    <span className="db-project-arrow">→</span>
+                    <span className="db-project-arrow">&rarr;</span>
                   </div>
                 );
               })}
@@ -226,57 +261,23 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
 
           {/* Right column */}
           <div className="db-sidebar-col">
-
-            {/* What is this? explainer — shown until they have used AI */}
-            {!aiSummary && (
-              <div className="db-explainer">
-                <div className="db-explainer-title">How Project Brain works</div>
-                <ul className="db-explainer-list">
-                  <li>
-                    <span className="db-explainer-icon">🗂️</span>
-                    <span><strong>Topics</strong> organise your project into focused areas — like sprints, research, or client briefs.</span>
-                  </li>
-                  <li>
-                    <span className="db-explainer-icon">💬</span>
-                    <span><strong>AI Chat</strong> in every topic remembers the full conversation so you never lose context.</span>
-                  </li>
-                  <li>
-                    <span className="db-explainer-icon">🧠</span>
-                    <span><strong>Ask AI anything</strong> across all your topics — it reads every message and document.</span>
-                  </li>
-                </ul>
-              </div>
-            )}
-
-            {/* AI Overview panel */}
-            <div className="db-ai-panel">
-              <div className="db-ai-header">
-                <div className="db-ai-title">
-                  <span className="db-ai-dot" />
-                  AI Overview
-                </div>
-                <button className="db-ai-btn" onClick={handleAiSummary} disabled={aiLoading}>
-                  {aiLoading ? "Thinking…" : aiSummary ? "Refresh" : "Summarise"}
-                </button>
-              </div>
-              {!aiSummary && !aiLoading && (
-                <p className="db-ai-placeholder">
-                  Get an instant AI summary of what&apos;s happening across your projects — recent activity, open tasks, and key decisions.
-                </p>
-              )}
-              {aiLoading && (
-                <div className="db-ai-loading">
-                  <span className="db-ai-spinner" />
-                  <span>Reading your project…</span>
-                </div>
-              )}
-              {aiSummary && (
-                <div className="db-ai-content">
-                  <ReactMarkdown>{aiSummary}</ReactMarkdown>
-                </div>
-              )}
+            <div className="db-explainer">
+              <div className="db-explainer-title">How Project Brain works</div>
+              <ul className="db-explainer-list">
+                <li>
+                  <span className="db-explainer-icon">&#x1F5C2;</span>
+                  <span><strong>Topics</strong> organise your project into focused areas.</span>
+                </li>
+                <li>
+                  <span className="db-explainer-icon">&#x1F4AC;</span>
+                  <span><strong>AI Chat</strong> in every topic remembers the full conversation.</span>
+                </li>
+                <li>
+                  <span className="db-explainer-icon">&#x1F9E0;</span>
+                  <span><strong>Feed</strong> shows what matters right now — blockers, tasks, changes.</span>
+                </li>
+              </ul>
             </div>
-
           </div>
         </div>
       )}

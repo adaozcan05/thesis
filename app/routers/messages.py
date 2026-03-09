@@ -30,7 +30,13 @@ def get_message_context(request: Request, message_id: int, current_user: models.
     ).first()
     if not membership:
         raise HTTPException(status_code=403, detail="Access denied")
-    return {"id": msg.id, "channel_id": msg.channel_id, "thread_id": channel.thread_id}
+    return {
+        "id": msg.id,
+        "channel_id": msg.channel_id,
+        "thread_id": channel.thread_id,
+        "thread_title": thread.title,
+        "channel_name": channel.name,
+    }
 
 
 @router.get("/channels/{channel_id}/messages", response_model=List[schemas.MessageOut])

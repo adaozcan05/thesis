@@ -20,6 +20,7 @@ import OnboardingTour from "./components/OnboardingTour";
 import InviteAcceptPage from "./components/InviteAcceptPage";
 import AdminPanel from "./components/AdminPanel";
 import CommandPalette from "./components/CommandPalette";
+import ThreadAISnapshot from "./components/ThreadAISnapshot";
 import "./index.css";
 
 function App() {
@@ -211,6 +212,9 @@ function App() {
                 />
               )}
             </div>
+            {threadId && (
+              <ThreadAISnapshot threadId={threadId} />
+            )}
             <ChannelView
               channelId={channelId}
               channelType={channelType}

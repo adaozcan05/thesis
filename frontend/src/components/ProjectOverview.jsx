@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import { api } from "../api";
 import useProjectStore from "../stores/projectStore";
@@ -26,6 +26,11 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
   const [askAnswer, setAskAnswer] = useState(null);
   const [askLoading, setAskLoading] = useState(false);
   const [extracting, setExtracting] = useState(false);
+
+  const [briefing, setBriefing] = useState(null);
+  const [briefingLoading, setBriefingLoading] = useState(false);
+  const [dailySummary, setDailySummary] = useState(null);
+  const [dailySummaryLoading, setDailySummaryLoading] = useState(false);
 
   const openChat = useProjectStore((s) => s.openChat);
   const setScrollToMessageId = useProjectStore((s) => s.setScrollToMessageId);
@@ -84,6 +89,28 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
     setExtracting(false);
   };
 
+  const handleGenerateBriefing = async () => {
+    setBriefingLoading(true);
+    try {
+      const result = await api.getBriefing(projectId);
+      setBriefing(result);
+    } catch {
+      setBriefing({ raw_markdown: "Failed to generate briefing. Please try again.", sections: [] });
+    }
+    setBriefingLoading(false);
+  };
+
+  const handleDailySummary = async () => {
+    setDailySummaryLoading(true);
+    try {
+      const result = await api.getDailySummary(projectId);
+      setDailySummary(result);
+    } catch {
+      setDailySummary({ summary_markdown: "Failed to generate summary. Please try again." });
+    }
+    setDailySummaryLoading(false);
+  };
+
   // Compute stats from board data
   const stats = board ? (() => {
     let threads = board.threads?.length || 0;
@@ -98,6 +125,36 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
     }
     return { threads, messages, openTasks, doneTasks, docs };
   })() : null;
+
+  // Compute attention signals
+  const attentionSignals = useMemo(() => {
+    if (!board) return { silentThreads: [], overdueTasks: [], unansweredQuestions: [] };
+
+    const now = new Date();
+
+    // Silent threads: status=active but no messages at all
+    const silentThreads = (board.threads || []).filter((t) => {
+      if (t.status && t.status !== "active") return false;
+      const allChats = t.chats || [];
+      if (allChats.length === 0) return true;
+      return allChats.every((ch) => (ch.message_count || 0) === 0);
+    });
+
+    // Overdue tasks
+    const overdueTasks = [];
+    for (const t of board.threads || []) {
+      for (const task of t.tasks || []) {
+        if (!task.done && task.due_date && new Date(task.due_date) < now) {
+          overdueTasks.push({ ...task, threadTitle: t.title });
+        }
+      }
+    }
+
+    // Unanswered questions from insights
+    const unansweredQuestions = insights?.open_questions || [];
+
+    return { silentThreads, overdueTasks, unansweredQuestions };
+  }, [board, insights]);
 
   if (loading) {
     return (
@@ -128,6 +185,10 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
     { label: "Open blockers", q: "Are there any blockers, unresolved questions, or issues that need attention?" },
     { label: "Project status", q: "What is the current status of this project? Summarize progress across all workstreams." },
   ];
+
+  const hasAttention = attentionSignals.overdueTasks.length > 0 ||
+    attentionSignals.silentThreads.length > 0 ||
+    attentionSignals.unansweredQuestions.length > 0;
 
   return (
     <div className="overview">
@@ -167,8 +228,65 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
       <div className="overview-grid">
         {/* MAIN COLUMN */}
         <div className="overview-col-main">
-          {/* WORKSTREAMS */}
+          {/* AI BRIEFING */}
           <div className="overview-section" style={{ animationDelay: "0s" }}>
+            <div className="overview-section-header">
+              <span className="overview-section-title">AI Briefing</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  className="overview-refresh-btn"
+                  onClick={handleDailySummary}
+                  disabled={dailySummaryLoading}
+                >
+                  {dailySummaryLoading ? "Generating..." : "Daily Summary"}
+                </button>
+                <button
+                  className="overview-refresh-btn"
+                  onClick={handleGenerateBriefing}
+                  disabled={briefingLoading}
+                >
+                  {briefingLoading ? "Generating..." : "Generate Briefing"}
+                </button>
+              </div>
+            </div>
+            <div className="overview-section-body">
+              {briefingLoading && <SkeletonText lines={6} />}
+              {briefing && !briefingLoading && (
+                <div className="overview-briefing-content">
+                  <ReactMarkdown>{briefing.raw_markdown}</ReactMarkdown>
+                </div>
+              )}
+              {dailySummary && !dailySummaryLoading && !briefing && (
+                <div className="overview-briefing-content">
+                  <ReactMarkdown>{dailySummary.summary_markdown}</ReactMarkdown>
+                </div>
+              )}
+              {!briefing && !dailySummary && !briefingLoading && !dailySummaryLoading && (
+                <EmptyState
+                  icon="📊"
+                  title="No briefing generated yet"
+                  description="Click 'Generate Briefing' for an AI-powered overview, or 'Daily Summary' for a standup-style report."
+                />
+              )}
+            </div>
+          </div>
+
+          {/* DAILY SUMMARY - shown alongside briefing if both exist */}
+          {dailySummary && briefing && !dailySummaryLoading && (
+            <div className="overview-section" style={{ animationDelay: "0.02s" }}>
+              <div className="overview-section-header">
+                <span className="overview-section-title">Daily Summary</span>
+              </div>
+              <div className="overview-section-body">
+                <div className="overview-briefing-content">
+                  <ReactMarkdown>{dailySummary.summary_markdown}</ReactMarkdown>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* WORKSTREAMS */}
+          <div className="overview-section" style={{ animationDelay: "0.05s" }}>
             <div className="overview-section-header">
               <span className="overview-section-title">Active Workstreams</span>
             </div>
@@ -198,9 +316,17 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
                       }}
                     >
                       <div className="workstream-info">
-                        <span className="workstream-title">{t.title}</span>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span className="workstream-title">{t.title}</span>
+                          {t.status && t.status !== "active" && (
+                            <span className={`overview-status-badge overview-status-${t.status}`}>
+                              {t.status}
+                            </span>
+                          )}
+                        </div>
                         <span className="workstream-detail">
                           {itemCount} items · {totalMsgs} messages
+                          {t.owner_email && ` · ${t.owner_email.split("@")[0]}`}
                         </span>
                       </div>
                       <div className="workstream-meta">
@@ -219,7 +345,7 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
           </div>
 
           {/* RECENT ACTIVITY */}
-          <div className="overview-section" style={{ animationDelay: "0.05s" }}>
+          <div className="overview-section" style={{ animationDelay: "0.1s" }}>
             <div className="overview-section-header">
               <span className="overview-section-title">Recent Activity</span>
             </div>
@@ -231,7 +357,7 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
                   description="Start a conversation to see updates here."
                 />
               ) : (
-                activity.slice(0, 15).map((item) => (
+                activity.slice(0, 10).map((item) => (
                   <div
                     key={item.id}
                     className="overview-activity-item"
@@ -253,7 +379,92 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
 
         {/* SIDE COLUMN */}
         <div className="overview-col-side">
-          {/* DECISIONS & BLOCKERS */}
+          {/* ATTENTION SIGNALS */}
+          <div className="overview-section" style={{ animationDelay: "0.05s" }}>
+            <div className="overview-section-header">
+              <span className="overview-section-title">Attention Signals</span>
+            </div>
+            <div className="overview-section-body">
+              {!hasAttention ? (
+                <EmptyState
+                  icon="✓"
+                  title="All clear"
+                  description="No attention signals at this time."
+                />
+              ) : (
+                <>
+                  {attentionSignals.overdueTasks.length > 0 && (
+                    <div className="overview-insight-group">
+                      <div className="overview-insight-label overview-label-warn">Overdue Tasks</div>
+                      {attentionSignals.overdueTasks.map((task) => (
+                        <div key={task.id} className="overview-insight-item overview-insight-warn">
+                          <span className="overview-insight-content">
+                            {task.title} — in {task.threadTitle}, due {task.due_date}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {attentionSignals.silentThreads.length > 0 && (
+                    <div className="overview-insight-group">
+                      <div className="overview-insight-label">Silent Workstreams</div>
+                      {attentionSignals.silentThreads.map((t) => (
+                        <div key={t.id} className="overview-insight-item">
+                          <span className="overview-insight-content">{t.title} — no recent activity</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {attentionSignals.unansweredQuestions.length > 0 && (
+                    <div className="overview-insight-group">
+                      <div className="overview-insight-label">Unanswered Questions</div>
+                      {attentionSignals.unansweredQuestions.slice(0, 5).map((q) => (
+                        <div key={q.id} className="overview-insight-item">
+                          <span className="overview-insight-content">{q.content}</span>
+                          {q.source_message_id && (
+                            <button
+                              className="overview-citation-link"
+                              onClick={() => handleCitationClick(q.source_message_id)}
+                            >
+                              [{q.source_message_id}]
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* THREAD OWNERSHIP */}
+          <div className="overview-section" style={{ animationDelay: "0.08s" }}>
+            <div className="overview-section-header">
+              <span className="overview-section-title">Thread Ownership</span>
+            </div>
+            <div className="overview-section-body">
+              {(!board?.threads || board.threads.length === 0) ? (
+                <EmptyState icon="👥" title="No threads yet" description="Create threads from the board." />
+              ) : (
+                board.threads.map((t) => (
+                  <div key={t.id} className="workstream-item" onClick={() => setProjectTab("board")}>
+                    <div className="workstream-info">
+                      <span className="workstream-title">{t.title}</span>
+                      <span className="workstream-detail">
+                        {t.owner_email ? t.owner_email.split("@")[0] : "Unassigned"}
+                      </span>
+                    </div>
+                    <span className={`overview-status-badge overview-status-${t.status || "active"}`}>
+                      {t.status || "active"}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* INTELLIGENCE */}
           <div className="overview-section" style={{ animationDelay: "0.1s" }}>
             <div className="overview-section-header">
               <span className="overview-section-title">Intelligence</span>
@@ -290,7 +501,7 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
                               className="overview-citation-link"
                               onClick={() => handleCitationClick(d.source_message_id)}
                             >
-                              #{d.source_message_id}
+                              [{d.source_message_id}]
                             </button>
                           )}
                         </div>
@@ -308,7 +519,7 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
                               className="overview-citation-link"
                               onClick={() => handleCitationClick(q.source_message_id)}
                             >
-                              #{q.source_message_id}
+                              [{q.source_message_id}]
                             </button>
                           )}
                         </div>
@@ -326,7 +537,7 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
                               className="overview-citation-link"
                               onClick={() => handleCitationClick(c.source_message_id)}
                             >
-                              #{c.source_message_id}
+                              [{c.source_message_id}]
                             </button>
                           )}
                         </div>
@@ -400,8 +611,9 @@ export default function ProjectOverview({ projectId, projectName, projectRole, o
                           key={id}
                           className="overview-citation-link"
                           onClick={() => handleCitationClick(id)}
+                          title={`Go to message #${id}`}
                         >
-                          [{i + 1}] #{id}
+                          [{i + 1}]
                         </button>
                       ))}
                     </div>

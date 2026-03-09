@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { api } from "../api";
 import { useToast } from "./Toast";
+import useProjectStore from "../stores/projectStore";
 
 export default function Sidebar({
   user, projects, projectId,
@@ -11,6 +12,10 @@ export default function Sidebar({
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");
   const [unreadMap, setUnreadMap] = useState({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const projectTab = useProjectStore((s) => s.projectTab);
+  const setProjectTab = useProjectStore((s) => s.setProjectTab);
+  const view = useProjectStore((s) => s.view);
 
   // Check for unread activity per project
   useEffect(() => {
@@ -71,8 +76,16 @@ export default function Sidebar({
     onDeleteProject(id);
   };
 
+  const filteredProjects = searchQuery
+    ? projects.filter((p) => p.name.toLowerCase().includes(searchQuery.toLowerCase()))
+    : projects;
+
+  const currentProject = projects.find((p) => p.id === projectId);
+  const inProject = view === "project" && projectId;
+
   return (
     <div className={`sidebar ${collapsed ? "sidebar-collapsed" : ""}`}>
+      {/* Header */}
       <div className="sidebar-header">
         <div className="sidebar-logo" onClick={onHome}>
           <span className="logo-letter">P</span>
@@ -83,14 +96,71 @@ export default function Sidebar({
         </button>
       </div>
 
-      <button
-        className={`sidebar-nav-item ${!projectId ? "active" : ""}`}
-        onClick={onHome}
-      >
-        <span className="nav-icon">{"\u2302"}</span>
-        {!collapsed && <span>Home</span>}
-      </button>
+      {/* Search */}
+      {!collapsed && (
+        <div className="sidebar-search">
+          <span className="sidebar-search-icon">&#x1F50D;</span>
+          <input
+            className="sidebar-search-input"
+            placeholder="Search..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+      )}
 
+      {/* Main nav */}
+      <nav className="sidebar-nav">
+        <button
+          className={`sidebar-nav-item ${!projectId && view === "dashboard" ? "active" : ""}`}
+          onClick={onHome}
+        >
+          <span className="nav-icon">{"\u2302"}</span>
+          {!collapsed && <span>Home</span>}
+        </button>
+
+        {user?.is_global_admin && (
+          <button className="sidebar-nav-item" onClick={onShowAdmin}>
+            <span className="nav-icon">{"\u2699"}</span>
+            {!collapsed && <span>Admin</span>}
+          </button>
+        )}
+      </nav>
+
+      {/* Project context nav — shows when inside a project */}
+      {!collapsed && inProject && currentProject && (
+        <div className="sidebar-context">
+          <div className="sidebar-context-header">
+            <span className="sidebar-context-initial">{currentProject.name[0]?.toUpperCase()}</span>
+            <span className="sidebar-context-name">{currentProject.name}</span>
+          </div>
+          <div className="sidebar-context-nav">
+            <button
+              className={`sidebar-ctx-item ${projectTab === "list" ? "active" : ""}`}
+              onClick={() => setProjectTab("list")}
+            >
+              <span className="nav-icon">{"\u2630"}</span>
+              <span>Threads</span>
+            </button>
+            <button
+              className={`sidebar-ctx-item ${projectTab === "board" ? "active" : ""}`}
+              onClick={() => setProjectTab("board")}
+            >
+              <span className="nav-icon">{"\u25A6"}</span>
+              <span>Board</span>
+            </button>
+            <button
+              className={`sidebar-ctx-item ${projectTab === "feed" ? "active" : ""}`}
+              onClick={() => setProjectTab("feed")}
+            >
+              <span className="nav-icon">{"\u26A1"}</span>
+              <span>Feed</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Projects section */}
       <div className="sidebar-section">
         {!collapsed && (
           <div className="sidebar-section-header">
@@ -114,7 +184,7 @@ export default function Sidebar({
           </form>
         )}
         <ul className="sidebar-project-list">
-          {projects.map((p) => (
+          {filteredProjects.map((p) => (
             <li
               key={p.id}
               className={`sidebar-project-item ${p.id === projectId ? "active" : ""}`}
@@ -128,9 +198,6 @@ export default function Sidebar({
               {!collapsed && (
                 <>
                   <span className="project-name">{p.name}</span>
-                  <span className={`sidebar-role-badge role-${p.role}`}>
-                    {p.role?.[0]?.toUpperCase()}
-                  </span>
                   {unreadMap[p.id] && <span className="unread-badge" />}
                   {p.role === "owner" && (
                     <button
@@ -148,21 +215,12 @@ export default function Sidebar({
         </ul>
       </div>
 
-      {user?.is_global_admin && (
-        <button
-          className="sidebar-nav-item sidebar-admin-link"
-          onClick={onShowAdmin}
-        >
-          <span className="nav-icon">{"\u2699"}</span>
-          {!collapsed && <span>Admin</span>}
-        </button>
-      )}
-
+      {/* Footer */}
       <div className="sidebar-footer">
         {!collapsed && user && (
           <button className="sidebar-user-btn" onClick={onShowProfile}>
-            <span className="user-avatar">{user.email[0]?.toUpperCase()}</span>
-            <span className="user-email">{user.email}</span>
+            <span className="user-avatar">{user.display_name?.[0]?.toUpperCase() || user.email[0]?.toUpperCase()}</span>
+            <span className="user-email">{user.display_name || user.email}</span>
           </button>
         )}
         <div className="sidebar-footer-actions">

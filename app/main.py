@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 from slowapi.errors import RateLimitExceeded
 
-from .db import Base, engine, SessionLocal
+from .db import SessionLocal
 from . import models
 from .dependencies import limiter
 
@@ -18,10 +18,8 @@ from .routers import (
     auth, projects, threads, channels, messages,
     attachments, insights, ai, search, activity,
     members, invites, privacy, board, items, admin,
+    briefing, feed,
 )
-
-# Create tables
-Base.metadata.create_all(bind=engine)
 
 
 def _rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
@@ -85,39 +83,15 @@ app.include_router(privacy.router)
 app.include_router(board.router)
 app.include_router(items.router)
 app.include_router(admin.router)
+app.include_router(briefing.router)
+app.include_router(feed.router)
 
 
 # --- Startup ---
 @app.on_event("startup")
-def ensure_canvas_column():
-    """Add canvas_data column to projects table if it doesn't exist."""
-    from sqlalchemy import inspect, text
-    inspector = inspect(engine)
-    columns = [c['name'] for c in inspector.get_columns('projects')]
-    if 'canvas_data' not in columns:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE projects ADD COLUMN canvas_data JSON"))
-
-
-@app.on_event("startup")
-def backfill_memberships():
-    """Create ProjectMember rows for existing projects that don't have them."""
-    db = SessionLocal()
-    try:
-        all_projects = db.query(models.Project).all()
-        for p in all_projects:
-            if p.owner_id is None:
-                continue
-            existing = (
-                db.query(models.ProjectMember)
-                .filter(
-                    models.ProjectMember.project_id == p.id,
-                    models.ProjectMember.user_id == p.owner_id,
-                )
-                .first()
-            )
-            if not existing:
-                db.add(models.ProjectMember(project_id=p.id, user_id=p.owner_id, role="owner"))
-        db.commit()
-    finally:
-        db.close()
+def run_migrations():
+    """Run Alembic migrations on startup."""
+    from alembic.config import Config
+    from alembic import command
+    alembic_cfg = Config("alembic.ini")
+    command.upgrade(alembic_cfg, "head")

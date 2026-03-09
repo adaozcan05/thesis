@@ -104,6 +104,53 @@ def run_migrations():
             CREATE INDEX IF NOT EXISTS ix_password_reset_tokens_token ON password_reset_tokens(token);
         """))
 
+        # --- Thread ownership columns ---
+        conn.execute(text("""
+            ALTER TABLE threads ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+        """))
+        conn.execute(text("""
+            ALTER TABLE threads ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'active';
+        """))
+        conn.execute(text("""
+            ALTER TABLE threads ADD COLUMN IF NOT EXISTS plan_summary TEXT;
+        """))
+        conn.execute(text("""
+            ALTER TABLE threads ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT NOW();
+        """))
+        conn.execute(text("""
+            ALTER TABLE threads ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT NOW();
+        """))
+        conn.execute(text("""
+            ALTER TABLE threads ADD COLUMN IF NOT EXISTS next_step TEXT;
+        """))
+        conn.execute(text("""
+            ALTER TABLE threads ADD COLUMN IF NOT EXISTS blocker_reason TEXT;
+        """))
+
+        # --- user_project_last_seen table ---
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS user_project_last_seen (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                last_seen_at TIMESTAMP NOT NULL DEFAULT NOW(),
+                UNIQUE (user_id, project_id)
+            );
+        """))
+
+        # --- ai_snapshots table ---
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS ai_snapshots (
+                id SERIAL PRIMARY KEY,
+                project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                type VARCHAR(30) NOT NULL,
+                thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
+                content_json JSON NOT NULL,
+                created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT NOW()
+            );
+        """))
+
         conn.commit()
         print("Migrations completed successfully.")
 

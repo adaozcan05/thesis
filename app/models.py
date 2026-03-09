@@ -34,9 +34,17 @@ class Thread(Base):
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
     title = Column(String(200), nullable=False)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    status = Column(String(20), nullable=False, default="active")  # "active", "blocked", "done"
+    plan_summary = Column(Text, nullable=True)
+    next_step = Column(Text, nullable=True)
+    blocker_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     project = relationship("Project", back_populates="threads")
     channels = relationship("Channel", back_populates="thread", cascade="all, delete-orphan")
+    owner = relationship("User", foreign_keys=[owner_id])
 
 class Channel(Base):
     __tablename__ = "channels"
@@ -174,6 +182,32 @@ class Task(Base):
     thread = relationship("Thread", backref="tasks")
     assignee = relationship("User", foreign_keys=[assignee_id])
     created_by = relationship("User", foreign_keys=[created_by_id])
+
+
+class UserProjectLastSeen(Base):
+    __tablename__ = "user_project_last_seen"
+    __table_args__ = (UniqueConstraint("user_id", "project_id"),)
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    last_seen_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User")
+    project = relationship("Project")
+
+
+class AISnapshot(Base):
+    __tablename__ = "ai_snapshots"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    type = Column(String(30), nullable=False)  # "project_snapshot", "what_should_i_do", "thread_snapshot"
+    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="CASCADE"), nullable=True)
+    content_json = Column(JSON, nullable=False)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    project = relationship("Project")
+    created_by = relationship("User")
 
 
 class Document(Base):

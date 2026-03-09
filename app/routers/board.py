@@ -80,8 +80,28 @@ def get_board(request: Request, project_id: int, current_user: models.User = Dep
                 **{c.name: getattr(task, c.name) for c in task.__table__.columns},
                 assignee_email=email,
             ))
+        # Compute last_activity from most recent message in thread's channels
+        channel_ids = [ch.id for ch in channels]
+        last_msg_time = None
+        if channel_ids:
+            row = (
+                db.query(func.max(models.Message.created_at))
+                .filter(models.Message.channel_id.in_(channel_ids))
+                .scalar()
+            )
+            last_msg_time = row
+
         result.append(schemas.BoardThreadOut(
             id=t.id, title=t.title,
+            owner_id=t.owner_id,
+            status=t.status,
+            owner_email=t.owner.email if t.owner else None,
+            plan_summary=getattr(t, "plan_summary", None),
+            next_step=getattr(t, "next_step", None),
+            blocker_reason=getattr(t, "blocker_reason", None),
+            created_at=t.created_at,
+            updated_at=t.updated_at,
+            last_activity=last_msg_time or t.updated_at,
             chats=chats, documents=documents,
             sticky_notes=sticky_notes, tasks=task_outs,
         ))

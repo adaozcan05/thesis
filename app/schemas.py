@@ -81,6 +81,15 @@ class ThreadRename(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str = Field(..., min_length=1, max_length=200)
 
+class ThreadUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(None, min_length=1, max_length=200)
+    owner_id: int | None = None
+    status: Literal["active", "blocked", "done"] | None = None
+    plan_summary: str | None = Field(None, max_length=500)
+    next_step: str | None = Field(None, max_length=500)
+    blocker_reason: str | None = Field(None, max_length=500)
+
 class ChannelRename(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(..., min_length=1, max_length=200)
@@ -166,6 +175,12 @@ class ThreadOut(BaseModel):
     id: int
     project_id: int
     title: str
+    owner_id: int | None = None
+    status: str = "active"
+    owner_email: str | None = None
+    plan_summary: str | None = None
+    next_step: str | None = None
+    blocker_reason: str | None = None
 
 class ThreadDetailOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -173,6 +188,12 @@ class ThreadDetailOut(BaseModel):
     project_id: int
     title: str
     channel_count: int = 0
+    owner_id: int | None = None
+    status: str = "active"
+    owner_email: str | None = None
+    plan_summary: str | None = None
+    next_step: str | None = None
+    blocker_reason: str | None = None
 
 class ChannelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -339,6 +360,15 @@ class DocumentOut(BaseModel):
 class BoardThreadOut(BaseModel):
     id: int
     title: str
+    owner_id: int | None = None
+    status: str = "active"
+    owner_email: str | None = None
+    plan_summary: str | None = None
+    next_step: str | None = None
+    blocker_reason: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    last_activity: datetime | None = None
     chats: list[ChannelDetailOut] = []
     documents: list[DocumentOut] = []
     sticky_notes: list[StickyNoteOut] = []
@@ -369,3 +399,88 @@ class UserSearchOut(BaseModel):
     id: int
     email: str
     display_name: str | None = None
+
+
+# --- Briefing Schemas ---
+
+class BriefingSection(BaseModel):
+    title: str
+    items: list[str] = []
+
+class BriefingResponse(BaseModel):
+    generated_at: datetime
+    sections: list[BriefingSection] = []
+    raw_markdown: str = ""
+
+class DailySummaryResponse(BaseModel):
+    generated_at: datetime
+    summary_markdown: str = ""
+
+
+# --- Feed Schemas ---
+
+class FeedSignal(BaseModel):
+    type: str  # "blocked_thread", "overdue_task", "unassigned_thread", "open_question"
+    title: str
+    description: str = ""
+    reason: str = ""  # "Why you're seeing this" microcopy
+    thread_id: int | None = None
+    task_id: int | None = None
+    insight_id: int | None = None
+    owner_email: str | None = None
+    due_date: date | None = None
+    timestamp: datetime | None = None
+
+class FeedYourWork(BaseModel):
+    thread_id: int
+    thread_title: str
+    status: str = "active"
+    plan_summary: str | None = None
+    next_step: str | None = None
+    blocker_reason: str | None = None
+    open_tasks: int = 0
+    total_tasks: int = 0
+
+class FeedRecentChange(BaseModel):
+    thread_id: int
+    thread_title: str
+    new_messages: int = 0
+    tasks_completed: int = 0
+    description: str = ""
+
+class TeamPulseMember(BaseModel):
+    user_id: int
+    email: str
+    display_name: str | None = None
+    active_thread: str | None = None
+    status: str = "active"
+    last_activity: datetime | None = None
+
+class FeedStats(BaseModel):
+    active_threads: int = 0
+    blocked_threads: int = 0
+    done_threads: int = 0
+    open_questions: int = 0
+    total_tasks: int = 0
+    tasks_done: int = 0
+
+class FeedResponse(BaseModel):
+    stats: FeedStats = FeedStats()
+    needs_attention: list[FeedSignal] = []
+    your_work: list[FeedYourWork] = []
+    recent_changes: list[FeedRecentChange] = []
+    team_pulse: list[TeamPulseMember] = []
+
+class AISnapshotResponse(BaseModel):
+    id: int
+    type: str
+    content: dict
+    created_at: datetime
+
+class WhatShouldIDoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+class ThreadSnapshotResponse(BaseModel):
+    id: int
+    content: dict
+    created_at: datetime

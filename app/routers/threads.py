@@ -18,8 +18,13 @@ def list_threads(request: Request, project_id: int, current_user: models.User = 
     result = []
     for t in threads:
         ch_count = db.query(func.count(models.Channel.id)).filter(models.Channel.thread_id == t.id).scalar()
+        owner_email = t.owner.email if t.owner else None
         result.append(schemas.ThreadDetailOut(
             id=t.id, project_id=t.project_id, title=t.title, channel_count=ch_count,
+            owner_id=t.owner_id, status=t.status, owner_email=owner_email,
+            plan_summary=getattr(t, "plan_summary", None),
+            next_step=getattr(t, "next_step", None),
+            blocker_reason=getattr(t, "blocker_reason", None),
         ))
     return result
 
@@ -27,20 +32,49 @@ def list_threads(request: Request, project_id: int, current_user: models.User = 
 @router.post("/projects/{project_id}/threads", response_model=schemas.ThreadOut)
 def create_thread(request: Request, project_id: int, payload: schemas.ThreadCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     _require_role(project_id, current_user, db, "editor")
-    t = models.Thread(project_id=project_id, title=payload.title)
+    t = models.Thread(project_id=project_id, title=payload.title, owner_id=current_user.id)
     db.add(t)
     db.commit()
     db.refresh(t)
-    return t
+    owner_email = t.owner.email if t.owner else None
+    return schemas.ThreadOut(
+        id=t.id, project_id=t.project_id, title=t.title,
+        owner_id=t.owner_id, status=t.status, owner_email=owner_email,
+        plan_summary=getattr(t, "plan_summary", None),
+        next_step=getattr(t, "next_step", None),
+        blocker_reason=getattr(t, "blocker_reason", None),
+    )
 
 
 @router.patch("/threads/{thread_id}", response_model=schemas.ThreadOut)
-def rename_thread(request: Request, thread_id: int, payload: schemas.ThreadRename, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def update_thread(request: Request, thread_id: int, payload: schemas.ThreadUpdate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
-    thread.title = payload.title
+    if payload.title is not None:
+        thread.title = payload.title
+    if payload.owner_id is not None:
+        thread.owner_id = payload.owner_id
+    if payload.status is not None:
+        if payload.status == "blocked" and not (payload.blocker_reason or getattr(thread, "blocker_reason", None)):
+            raise HTTPException(status_code=422, detail="blocker_reason is required when setting status to blocked")
+        thread.status = payload.status
+        if payload.status != "blocked":
+            thread.blocker_reason = None  # clear blocker when unblocking
+    if payload.plan_summary is not None:
+        thread.plan_summary = payload.plan_summary
+    if payload.next_step is not None:
+        thread.next_step = payload.next_step
+    if payload.blocker_reason is not None:
+        thread.blocker_reason = payload.blocker_reason
     db.commit()
     db.refresh(thread)
-    return thread
+    owner_email = thread.owner.email if thread.owner else None
+    return schemas.ThreadOut(
+        id=thread.id, project_id=thread.project_id, title=thread.title,
+        owner_id=thread.owner_id, status=thread.status, owner_email=owner_email,
+        plan_summary=getattr(thread, "plan_summary", None),
+        next_step=getattr(thread, "next_step", None),
+        blocker_reason=getattr(thread, "blocker_reason", None),
+    )
 
 
 @router.delete("/threads/{thread_id}", status_code=204)

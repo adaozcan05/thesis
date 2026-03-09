@@ -13,7 +13,8 @@ const useProjectStore = create((set, get) => ({
   channelType: null,
   channels: [],
   scrollToMessageId: null,
-  projectTab: "overview", // "overview" | "board"
+  projectTab: "list", // "list" | "board" | "feed"
+  focusThread: null, // { threadId, tab? } — triggers list/board focus
 
   fetchProjects: async () => {
     try {
@@ -52,13 +53,21 @@ const useProjectStore = create((set, get) => ({
       projectName: name,
       projectRole: role || "owner",
       view: "project",
-      projectTab: "overview",
+      projectTab: "list",
       channelId: null,
       documentId: null,
     });
   },
 
   setProjectTab: (tab) => set({ projectTab: tab }),
+
+  // Focus on a thread: switches to list tab and opens the thread detail panel
+  focusOnThread: (threadId, tab) => set({
+    projectTab: "list",
+    focusThread: { threadId, tab: tab || "chat" },
+  }),
+
+  clearFocusThread: () => set({ focusThread: null }),
 
   goHome: () => {
     set({
@@ -145,7 +154,8 @@ const useProjectStore = create((set, get) => ({
       channelType: null,
       channels: [],
       scrollToMessageId: null,
-      projectTab: "overview",
+      projectTab: "list",
+      focusThread: null,
     });
   },
 }));
