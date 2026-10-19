@@ -79,7 +79,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
           <p className="db-date">{today}</p>
         </div>
         <button className="db-new-project-btn" onClick={() => setShowNewProject(v => !v)}>
-          + New Project
+          + New fund
         </button>
       </div>
 
@@ -89,7 +89,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
           <input
             className="db-new-project-input"
             type="text"
-            placeholder="e.g. Product Launch Q3, Client Research, Sprint 12..."
+            placeholder="e.g. KCL Investment Society, Global Equities Team..."
             value={newProjectName}
             onChange={e => setNewProjectName(e.target.value)}
             onKeyDown={e => {
@@ -136,32 +136,32 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
             <div className="db-onboard-step">
               <div className="db-onboard-num">1</div>
               <div>
-                <div className="db-onboard-title">Create a project</div>
-                <div className="db-onboard-desc">A project is a workspace for anything — a product, a client, a research effort.</div>
+                <div className="db-onboard-title">Create a fund</div>
+                <div className="db-onboard-desc">One workspace for your investment club or research team. Invite your analysts.</div>
               </div>
             </div>
             <div className="db-onboard-connector" />
             <div className="db-onboard-step">
               <div className="db-onboard-num">2</div>
               <div>
-                <div className="db-onboard-title">Add topics</div>
-                <div className="db-onboard-desc">Break your project into focused topics. Each topic has its own AI chat and documents.</div>
+                <div className="db-onboard-title">Pitch stocks</div>
+                <div className="db-onboard-desc">Each idea gets a ticker, a long or short view, and a place for the team's research.</div>
               </div>
             </div>
             <div className="db-onboard-connector" />
             <div className="db-onboard-step">
               <div className="db-onboard-num">3</div>
               <div>
-                <div className="db-onboard-title">Ask the AI anything</div>
-                <div className="db-onboard-desc">Your AI reads everything across all topics and surfaces decisions, tasks, and key facts.</div>
+                <div className="db-onboard-title">Let the AI pressure-test it</div>
+                <div className="db-onboard-desc">The AI drafts the thesis, risks and catalysts from your research, ready for the vote.</div>
               </div>
             </div>
           </div>
           <EmptyState
             icon="&#x1F9E0;"
-            title="You have no projects yet"
-            description="Create your first project to get started."
-            actionLabel="Create your first project"
+            title="You have no funds yet"
+            description="Create a fund for your club or team to start pitching."
+            actionLabel="Create your fund"
             action={() => setShowNewProject(true)}
           />
         </div>
@@ -202,7 +202,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
                         if (p) onSelectProject(p.id, p.name, p.role);
                       }}
                     >
-                      <div className="db-attention-card-type">Your Thread</div>
+                      <div className="db-attention-card-type">Your pitch</div>
                       <div className="db-attention-card-title">{w.thread_title}</div>
                       <div className="db-attention-card-project">
                         {w.open_tasks} open task{w.open_tasks !== 1 ? "s" : ""} &middot; {w.projectName}
@@ -232,7 +232,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
             )}
 
             {/* ── Projects list ── */}
-            <div className="db-section-label">Your Projects</div>
+            <div className="db-section-label">Your funds</div>
             <div className="db-project-grid">
               {projects.map((p, i) => {
                 const palette = PROJECT_COLORS[i % PROJECT_COLORS.length];
@@ -266,15 +266,15 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
               <ul className="db-explainer-list">
                 <li>
                   <span className="db-explainer-icon">&#x1F5C2;</span>
-                  <span><strong>Topics</strong> organise your project into focused areas.</span>
+                  <span><strong>Pitches</strong> take each stock from idea to vote to portfolio.</span>
                 </li>
                 <li>
                   <span className="db-explainer-icon">&#x1F4AC;</span>
-                  <span><strong>AI Chat</strong> in every topic remembers the full conversation.</span>
+                  <span><strong>The AI analyst</strong> reads all your research and drafts the pitch memo.</span>
                 </li>
                 <li>
                   <span className="db-explainer-icon">&#x1F9E0;</span>
-                  <span><strong>Feed</strong> shows what matters right now — blockers, tasks, changes.</span>
+                  <span><strong>Feed</strong> shows what needs attention: stalled research, open tasks, votes due.</span>
                 </li>
               </ul>
             </div>

@@ -16,11 +16,11 @@ function timeAgo(dateStr) {
 }
 
 const SIGNAL_TYPE_CONFIG = {
-  blocked_thread: { label: "Blocked Threads", icon: "error", color: "var(--tc-error)", priority: "High Priority" },
+  blocked_thread: { label: "Blocked pitches", icon: "error", color: "var(--tc-error)", priority: "High Priority" },
   overdue_task: { label: "Overdue Tasks", icon: "schedule", color: "var(--tc-tertiary)", priority: "Timeline" },
   unassigned_thread: { label: "Unassigned Items", icon: "person_off", color: "var(--tc-secondary)", priority: "Resources" },
   open_question: { label: "Open Questions", icon: "help", color: "var(--tc-outline)", priority: "Review" },
-  stale_thread: { label: "Stale Threads", icon: "hourglass_empty", color: "var(--tc-outline)", priority: "Attention" },
+  stale_thread: { label: "Stale pitches", icon: "hourglass_empty", color: "var(--tc-outline)", priority: "Attention" },
   no_next_step: { label: "No Next Step", icon: "trending_flat", color: "var(--tc-outline)", priority: "Structure" },
   no_tasks: { label: "No Tasks", icon: "playlist_remove", color: "var(--tc-outline)", priority: "Structure" },
 };
@@ -129,7 +129,7 @@ export default function ProjectFeed({ projectId, projectName, projectRole, curre
     if (!signal.thread_id) return;
     try {
       await api.updateThread(signal.thread_id, { status: "active" });
-      showToast("Thread unblocked.");
+      showToast("Pitch unblocked.");
       loadFeed();
     } catch (err) { console.error("Unblock error:", err); }
   };
@@ -198,7 +198,7 @@ export default function ProjectFeed({ projectId, projectName, projectRole, curre
                   <div className="fd-timeline-line" />
                   <div className="fd-timeline-content">
                     <span className="fd-timeline-tag" style={{ color: "var(--tc-tertiary)" }}>AI Synthesis</span>
-                    <h4 className="fd-timeline-title">Project Intelligence Summary</h4>
+                    <h4 className="fd-timeline-title">Fund summary</h4>
                     {snapshot.content.current_focus?.length > 0 && (
                       <p className="fd-timeline-desc">{snapshot.content.current_focus.join(". ")}</p>
                     )}
@@ -279,7 +279,7 @@ export default function ProjectFeed({ projectId, projectName, projectRole, curre
           {your_work.length > 0 && (
             <div className="fd-threads-card">
               <div className="fd-threads-header">
-                <h3 className="fd-card-label">Your Active Threads</h3>
+                <h3 className="fd-card-label">Your active pitches</h3>
               </div>
               <div className="fd-threads-list">
                 {your_work.map((w) => (

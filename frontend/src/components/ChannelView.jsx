@@ -211,7 +211,7 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
         <EmptyState
           icon={"\u{1F4AC}"}
           title="No channel selected"
-          description="Select a thread and channel to start, or create a new one with the + button."
+          description="Select a pitch and channel to start, or create a new one with the + button."
         />
       </div>
     );
@@ -234,7 +234,7 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
           <EmptyState
             icon={isAiChat ? "\u{1F916}" : "\u{1F4DD}"}
             title={isAiChat ? "Start a conversation" : "Start taking notes"}
-            description={isAiChat ? "Ask AI anything about your project. It has context from all channels in this thread." : "Add notes, links, or anything you want to remember."}
+            description={isAiChat ? "Ask the AI analyst anything. It has context from all the research in this pitch." : "Add notes, links, or anything you want to remember."}
           />
         )}
 
@@ -386,7 +386,7 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
       {/* Input bar */}
       {isViewer ? (
         <div className="cv-input-bar cv-viewer">
-          <span>You have view-only access to this project.</span>
+          <span>You have view-only access to this fund.</span>
         </div>
       ) : (
         <form onSubmit={handleSend} className="cv-input-bar">

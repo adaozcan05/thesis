@@ -49,7 +49,7 @@ export default function WhatShouldIDoModal({ projectId, onClose }) {
           {loading && (
             <div className="wsid-loading">
               <div className="wsid-spinner" />
-              <span>Analyzing your project...</span>
+              <span>Analysing your fund...</span>
             </div>
           )}
 

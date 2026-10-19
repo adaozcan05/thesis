@@ -35,7 +35,7 @@ export default function AdminPanel({ onBack }) {
   };
 
   const deleteProject = async (id) => {
-    if (!(await confirm("Force-delete this project and all its data?"))) return;
+    if (!(await confirm("Force-delete this fund and all its data?"))) return;
     try {
       await api.adminDeleteProject(id);
       setProjects((prev) => prev.filter((p) => p.id !== id));
@@ -60,7 +60,7 @@ export default function AdminPanel({ onBack }) {
           Users
         </button>
         <button className={`admin-tab ${tab === "projects" ? "active" : ""}`} onClick={() => setTab("projects")}>
-          Projects
+          Funds
         </button>
       </div>
 
@@ -74,7 +74,7 @@ export default function AdminPanel({ onBack }) {
               </div>
               <div className="stat-card">
                 <div className="stat-number">{stats.total_projects}</div>
-                <div className="stat-label">Total Projects</div>
+                <div className="stat-label">Total funds</div>
               </div>
               <div className="stat-card">
                 <div className="stat-number">{stats.total_messages}</div>
@@ -160,7 +160,7 @@ export default function AdminPanel({ onBack }) {
                   </tr>
                 ))}
                 {projects.length === 0 && (
-                  <tr><td colSpan="3" className="admin-empty">No projects</td></tr>
+                  <tr><td colSpan="3" className="admin-empty">No funds</td></tr>
                 )}
               </tbody>
             </table>

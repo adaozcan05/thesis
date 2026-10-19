@@ -257,7 +257,7 @@ export default function ThreadWindowContent({ thread, canEdit, canAdmin, onReloa
 
               {!chatLoading && messages.length === 0 && !streamingContent && (
                 <div className="twc-msg-empty">
-                  {activeChannelType === "ai_chat" ? "Start a conversation with AI" : "No messages yet"}
+                  {activeChannelType === "ai_chat" ? "Ask the AI about this company or your research" : "No messages yet"}
                 </div>
               )}
 
@@ -268,7 +268,7 @@ export default function ThreadWindowContent({ thread, canEdit, canAdmin, onReloa
                     {isAi && <div className="twc-msg-accent" />}
                     <div className="twc-msg-body">
                       <span className={`twc-msg-sender ${isAi ? "twc-msg-sender-ai" : ""}`}>
-                        {isAi ? "AI_OS" : "You"}
+                        {isAi ? "AI analyst" : "You"}
                       </span>
                       <div className="twc-msg-text">
                         {m.attachments?.length > 0 && (
@@ -291,7 +291,7 @@ export default function ThreadWindowContent({ thread, canEdit, canAdmin, onReloa
                 <div className="twc-msg twc-msg-ai">
                   <div className="twc-msg-accent" />
                   <div className="twc-msg-body">
-                    <span className="twc-msg-sender twc-msg-sender-ai">AI_OS</span>
+                    <span className="twc-msg-sender twc-msg-sender-ai">AI analyst</span>
                     <div className="twc-msg-text">
                       <ReactMarkdown>{streamingContent}</ReactMarkdown>
                       <span className="twc-streaming-cursor" />
@@ -340,7 +340,7 @@ export default function ThreadWindowContent({ thread, canEdit, canAdmin, onReloa
                 )}
               </div>
             ))}
-            {tasksTotal === 0 && <div className="twc-empty">No tasks yet</div>}
+            {tasksTotal === 0 && <div className="twc-empty">No tasks yet. Split up the research: who builds the model, who reads the 10-K?</div>}
           </div>
         )}
 
@@ -359,7 +359,7 @@ export default function ThreadWindowContent({ thread, canEdit, canAdmin, onReloa
                 )}
               </div>
             ))}
-            {!thread.documents?.length && <div className="twc-empty">No documents yet</div>}
+            {!thread.documents?.length && <div className="twc-empty">No documents yet. Add earnings notes, a valuation write-up or industry research.</div>}
           </div>
         )}
 
@@ -378,7 +378,7 @@ export default function ThreadWindowContent({ thread, canEdit, canAdmin, onReloa
                 )}
               </div>
             ))}
-            {!thread.sticky_notes?.length && <div className="twc-empty">No notes yet</div>}
+            {!thread.sticky_notes?.length && <div className="twc-empty">No notes yet. Jot down quick observations and data points.</div>}
           </div>
         )}
       </div>
@@ -394,7 +394,7 @@ export default function ThreadWindowContent({ thread, canEdit, canAdmin, onReloa
                 value={chatContent}
                 onChange={(e) => setChatContent(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSendMessage(); } }}
-                placeholder="Type instructions..."
+                placeholder={activeChannelType === "ai_chat" ? "Ask the AI analyst…" : "Write a message…"}
                 disabled={sending}
               />
               {activeChannelType === "ai_chat" && (

@@ -18,7 +18,7 @@ from .routers import (
     auth, projects, threads, channels, messages,
     attachments, insights, ai, search, activity,
     members, invites, privacy, board, items, admin,
-    briefing, feed, calendar, github,
+    briefing, feed,
 )
 
 
@@ -85,8 +85,6 @@ app.include_router(items.router)
 app.include_router(admin.router)
 app.include_router(briefing.router)
 app.include_router(feed.router)
-app.include_router(calendar.router)
-app.include_router(github.router)
 
 
 # --- Startup ---

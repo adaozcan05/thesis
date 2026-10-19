@@ -30,6 +30,11 @@ class Project(Base):
     threads = relationship("Thread", back_populates="project", cascade="all, delete-orphan")
     members = relationship("ProjectMember", back_populates="project", cascade="all, delete-orphan")
 
+# A thread is a stock pitch: the fields below are returned with every thread
+PITCH_FIELDS = ("ticker", "direction", "stage", "thesis", "risks", "catalysts", "valuation")
+PITCH_STAGES = ("idea", "researching", "voting", "approved", "rejected", "in_portfolio", "closed")
+
+
 class Thread(Base):
     __tablename__ = "threads"
     id = Column(Integer, primary_key=True, index=True)
@@ -40,6 +45,14 @@ class Thread(Base):
     plan_summary = Column(Text, nullable=True)
     next_step = Column(Text, nullable=True)
     blocker_reason = Column(Text, nullable=True)
+    # --- Pitch ---
+    ticker = Column(String(12), nullable=True)  # e.g. "ASML"
+    direction = Column(String(10), nullable=False, default="long", server_default="long")  # long/short
+    stage = Column(String(20), nullable=False, default="idea", server_default="idea")  # see PITCH_STAGES
+    thesis = Column(Text, nullable=True)
+    risks = Column(Text, nullable=True)
+    catalysts = Column(Text, nullable=True)
+    valuation = Column(Text, nullable=True)
     visibility = Column(String(20), nullable=False, default="all", server_default="all")  # all/editors/admins/private
     edit_permission = Column(String(20), nullable=False, default="editors", server_default="editors")  # editors/admins/owner_only
     ai_access = Column(Boolean, nullable=False, default=True, server_default=sa_true())
@@ -47,6 +60,9 @@ class Thread(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     project = relationship("Project", back_populates="threads")
+
+    def pitch_fields(self) -> dict:
+        return {f: getattr(self, f) for f in PITCH_FIELDS}
     channels = relationship("Channel", back_populates="thread", cascade="all, delete-orphan")
     sticky_notes = relationship("StickyNote", back_populates="thread", cascade="all, delete-orphan")
     tasks = relationship("Task", back_populates="thread", cascade="all, delete-orphan")
@@ -262,77 +278,3 @@ class ItemAccess(Base):
 
     user = relationship("User", foreign_keys=[user_id])
     granter = relationship("User", foreign_keys=[granted_by])
-
-
-class CalendarEvent(Base):
-    __tablename__ = "calendar_events"
-    id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
-    title = Column(String(300), nullable=False)
-    description = Column(Text, nullable=True)
-    event_type = Column(String(30), nullable=False, default="milestone")  # milestone/meeting/deadline/custom
-    event_date = Column(Date, nullable=False)
-    start_time = Column(String(5), nullable=True)   # "HH:MM" or null for all-day
-    end_time = Column(String(5), nullable=True)
-    color = Column(String(20), nullable=True)
-    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-
-    project = relationship("Project")
-    created_by = relationship("User", foreign_keys=[created_by_id])
-    assignees = relationship("CalendarEventAssignee", back_populates="event", cascade="all, delete-orphan")
-
-
-class CalendarEventAssignee(Base):
-    __tablename__ = "calendar_event_assignees"
-    __table_args__ = (UniqueConstraint("event_id", "user_id"),)
-    id = Column(Integer, primary_key=True, index=True)
-    event_id = Column(Integer, ForeignKey("calendar_events.id", ondelete="CASCADE"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-
-    event = relationship("CalendarEvent", back_populates="assignees")
-    user = relationship("User")
-
-
-class PersonalEvent(Base):
-    __tablename__ = "personal_events"
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    title = Column(String(300), nullable=False)
-    description = Column(Text, nullable=True)
-    event_date = Column(Date, nullable=False)
-    start_time = Column(String(5), nullable=True)
-    end_time = Column(String(5), nullable=True)
-    color = Column(String(20), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-
-    user = relationship("User")
-
-
-class GitHubConnection(Base):
-    __tablename__ = "github_connections"
-    id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, unique=True)
-    repo_owner = Column(String(100), nullable=False)
-    repo_name = Column(String(100), nullable=False)
-    access_token = Column(Text, nullable=False)
-    last_synced_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-
-    project = relationship("Project")
-
-
-class GitHubCommit(Base):
-    __tablename__ = "github_commits"
-    __table_args__ = (UniqueConstraint("project_id", "sha", name="uq_github_commits_project_sha"),)
-    id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
-    sha = Column(String(40), nullable=False)
-    message = Column(Text, nullable=False)
-    author_name = Column(String(200), nullable=True)
-    author_email = Column(String(255), nullable=True)
-    committed_at = Column(DateTime, nullable=False)
-    url = Column(String(500), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-
-    project = relationship("Project")

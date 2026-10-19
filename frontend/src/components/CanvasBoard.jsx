@@ -134,7 +134,7 @@ function ThreadNode({ data }) {
 
         {/* Quick actions — always visible */}
         <div className="cb-node-actions">
-          <button className="cb-node-action" title="Open thread" onClick={(e) => { e.stopPropagation(); onDoubleClick(thread); }}>
+          <button className="cb-node-action" title="Open pitch" onClick={(e) => { e.stopPropagation(); onDoubleClick(thread); }}>
             <Icon name="chat_bubble" />
           </button>
           <button className="cb-node-action" title="Tasks" onClick={(e) => { e.stopPropagation(); onDoubleClick(thread); }}>
@@ -264,7 +264,7 @@ function QuickEditPanel({ thread, canEdit, onClose, onOpenFull, onReload, showPr
 
           <div className="cb-qe-body">
             <div className="cb-qe-field">
-              <label className="cb-qe-label">Thread Title</label>
+              <label className="cb-qe-label">Pitch</label>
               {canEdit ? (
                 <input className="cb-qe-input" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle}
                   onKeyDown={(e) => { if (e.key === "Enter") { saveTitle(); e.target.blur(); } }} />
@@ -597,7 +597,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId }) {
     setCtxMenu({ x: e.clientX, y: e.clientY, items: [
       { icon: "\u{1F4C2}", label: "Open", action: () => openThreadPage(thread.id) },
       { icon: "\u270F\uFE0F", label: "Rename", action: async () => {
-        const n = await showPromptRef.current("Rename thread:", thread.title);
+        const n = await showPromptRef.current("Rename pitch:", thread.title);
         if (n?.trim()) { await api.updateThread(thread.id, { title: n.trim() }); reloadBoardRef.current(); }
       }},
       { separator: true },
@@ -622,8 +622,8 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId }) {
     if (!canEdit) return;
     const fp = reactFlow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
     setCtxMenu({ x: e.clientX, y: e.clientY, items: [
-      { icon: "\u{1F9F5}", label: "New Thread", action: async () => {
-        const t = await showPromptRef.current("Thread name:"); if (t?.trim()) { await api.createThread(projectId, t.trim()); reloadBoardRef.current(); }
+      { icon: "\u{1F9F5}", label: "New pitch", action: async () => {
+        const t = await showPromptRef.current("Company name:"); if (t?.trim()) { await api.createThread(projectId, t.trim()); reloadBoardRef.current(); }
       }},
       { icon: "\u{1F4DD}", label: "New Note", action: () => {
         setNodes(n => [...n, { id: `cnote-${Date.now()}`, type: "canvasNote", position: fp, style: { width: 200 },
@@ -668,7 +668,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId }) {
       if (e.key === "Enter") {
         const sel = reactFlow.getNodes().find(n => n.selected && n.type === "thread");
         if (sel) {
-          showPromptRef.current("Rename thread:", sel.data.thread.title).then(name => {
+          showPromptRef.current("Rename pitch:", sel.data.thread.title).then(name => {
             if (name?.trim()) api.updateThread(sel.data.thread.id, { title: name.trim() }).then(() => reloadBoardRef.current());
           });
         }
@@ -840,7 +840,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId }) {
   const onEdgesDelete = useCallback(() => { setTimeout(() => debouncedSaveRef.current(), 0); }, []);
 
   /* ── Toolbar actions ── */
-  const addThread = async () => { const t = await showPromptRef.current("Thread name:"); if (t?.trim()) { await api.createThread(projectId, t.trim()); reloadBoardRef.current(); } };
+  const addThread = async () => { const t = await showPromptRef.current("Company name:"); if (t?.trim()) { await api.createThread(projectId, t.trim()); reloadBoardRef.current(); } };
   const addNote = () => {
     const c = reactFlow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
     setNodes(n => [...n, { id: `cnote-${Date.now()}`, type: "canvasNote", position: c, style: { width: 200 },
@@ -861,7 +861,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId }) {
       {canEdit && (
         <div className="cb-toolbar">
           <button className="cb-toolbar-btn" onClick={addThread}>
-            <Icon name="add" /><span>Thread</span>
+            <Icon name="add" /><span>Pitch</span>
           </button>
           <button className="cb-toolbar-btn" onClick={addNote}>
             <Icon name="sticky_note_2" /><span>Note</span>
@@ -924,7 +924,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId }) {
 
       {/* FAB */}
       {canEdit && (
-        <button className="cb-fab" onClick={addThread} title="New Thread">
+        <button className="cb-fab" onClick={addThread} title="New pitch">
           <Icon name="add" filled />
         </button>
       )}

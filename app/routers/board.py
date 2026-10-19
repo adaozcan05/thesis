@@ -105,6 +105,7 @@ def get_board(request: Request, project_id: int, current_user: models.User = Dep
             visibility=t.visibility,
             edit_permission=t.edit_permission,
             ai_access=t.ai_access,
+            **t.pitch_fields(),
             created_at=t.created_at,
             updated_at=t.updated_at,
             last_activity=last_msg_time or t.updated_at,

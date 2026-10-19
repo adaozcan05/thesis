@@ -13,10 +13,9 @@ const useProjectStore = create((set, get) => ({
   channelType: null,
   channels: [],
   scrollToMessageId: null,
-  projectTab: "list", // "list" | "board" | "feed" | "calendar" | "daily-agenda"
-  selectedDate: null, // "YYYY-MM-DD" for daily agenda
+  projectTab: "list", // "list" | "board" | "feed"
   focusThread: null, // { threadId, tab? } — triggers list/board focus
-  navHistory: [], // stack of { view, projectId, projectName, projectRole, projectTab, channelId, documentId, threadId, selectedDate }
+  navHistory: [], // stack of { view, projectId, projectName, projectRole, projectTab, channelId, documentId, threadId }
 
   fetchProjects: async () => {
     try {
@@ -51,7 +50,7 @@ const useProjectStore = create((set, get) => ({
 
   _pushNav: () => {
     const s = get();
-    const entry = { view: s.view, projectId: s.projectId, projectName: s.projectName, projectRole: s.projectRole, projectTab: s.projectTab, channelId: s.channelId, documentId: s.documentId, threadId: s.threadId, selectedDate: s.selectedDate };
+    const entry = { view: s.view, projectId: s.projectId, projectName: s.projectName, projectRole: s.projectRole, projectTab: s.projectTab, channelId: s.channelId, documentId: s.documentId, threadId: s.threadId };
     set((prev) => ({ navHistory: [...prev.navHistory.slice(-19), entry] }));
   },
 
@@ -72,7 +71,6 @@ const useProjectStore = create((set, get) => ({
       channelId: prev.channelId,
       documentId: prev.documentId,
       threadId: prev.threadId,
-      selectedDate: prev.selectedDate || null,
     });
   },
 
@@ -92,14 +90,8 @@ const useProjectStore = create((set, get) => ({
   setProjectTab: (tab) => {
     const s = get();
     // Push current state before switching tabs
-    const entry = { view: s.view, projectId: s.projectId, projectName: s.projectName, projectRole: s.projectRole, projectTab: s.projectTab, channelId: s.channelId, documentId: s.documentId, threadId: s.threadId, selectedDate: s.selectedDate };
+    const entry = { view: s.view, projectId: s.projectId, projectName: s.projectName, projectRole: s.projectRole, projectTab: s.projectTab, channelId: s.channelId, documentId: s.documentId, threadId: s.threadId };
     set((prev) => ({ projectTab: tab, navHistory: [...prev.navHistory.slice(-19), entry] }));
-  },
-
-  openDailyAgenda: (date) => {
-    const s = get();
-    const entry = { view: s.view, projectId: s.projectId, projectName: s.projectName, projectRole: s.projectRole, projectTab: s.projectTab, channelId: s.channelId, documentId: s.documentId, threadId: s.threadId, selectedDate: s.selectedDate };
-    set((prev) => ({ projectTab: "daily-agenda", selectedDate: date, navHistory: [...prev.navHistory.slice(-19), entry] }));
   },
 
   // Focus on a thread: switches to list tab and opens the thread detail panel
@@ -205,7 +197,6 @@ const useProjectStore = create((set, get) => ({
       channels: [],
       scrollToMessageId: null,
       projectTab: "list",
-      selectedDate: null,
       focusThread: null,
       navHistory: [],
     });

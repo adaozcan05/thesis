@@ -23,8 +23,6 @@ def execute_tool(name: str, arguments: dict, ctx: ToolExecutionContext) -> dict:
     handlers = {
         "create_task": _create_task,
         "update_task": _update_task,
-        "create_project_event": _create_project_event,
-        "create_personal_event": _create_personal_event,
         "create_sticky_note": _create_sticky_note,
     }
     handler = handlers.get(name)
@@ -79,46 +77,6 @@ def _update_task(args: dict, ctx: ToolExecutionContext) -> dict:
         "result": f"Updated task '{task.title}': {', '.join(changes)}",
         "data": {"id": task.id, "title": task.title, "done": task.done},
         "action_type": "task_updated",
-    }
-
-
-def _create_project_event(args: dict, ctx: ToolExecutionContext) -> dict:
-    event = models.CalendarEvent(
-        project_id=ctx.project_id,
-        title=args["title"],
-        event_date=date.fromisoformat(args["event_date"]),
-        event_type=args.get("event_type", "milestone"),
-        start_time=args.get("start_time"),
-        end_time=args.get("end_time"),
-        description=args.get("description"),
-        created_by_id=ctx.user.id,
-    )
-    ctx.db.add(event)
-    ctx.db.flush()
-    return {
-        "success": True,
-        "result": f"Created {event.event_type} '{event.title}' on {event.event_date}",
-        "data": {"id": event.id, "title": event.title, "event_date": str(event.event_date), "event_type": event.event_type},
-        "action_type": "project_event_created",
-    }
-
-
-def _create_personal_event(args: dict, ctx: ToolExecutionContext) -> dict:
-    event = models.PersonalEvent(
-        user_id=ctx.user.id,
-        title=args["title"],
-        event_date=date.fromisoformat(args["event_date"]),
-        start_time=args.get("start_time"),
-        end_time=args.get("end_time"),
-        description=args.get("description"),
-    )
-    ctx.db.add(event)
-    ctx.db.flush()
-    return {
-        "success": True,
-        "result": f"Created personal event '{event.title}' on {event.event_date}",
-        "data": {"id": event.id, "title": event.title, "event_date": str(event.event_date)},
-        "action_type": "personal_event_created",
     }
 
 

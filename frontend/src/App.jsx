@@ -19,10 +19,11 @@ import ActivityFeed from "./components/ActivityFeed";
 import OnboardingTour from "./components/OnboardingTour";
 import InviteAcceptPage from "./components/InviteAcceptPage";
 import AdminPanel from "./components/AdminPanel";
-import ThreadFullPage from "./components/ThreadFullPage";
+import PitchPage from "./components/PitchPage";
 import CommandPalette from "./components/CommandPalette";
 import ThreadAISnapshot from "./components/ThreadAISnapshot";
 import "./index.css";
+import "./pitch.css";
 
 function App() {
   const [authScreen, setAuthScreen] = useState("landing"); // "landing" | "login" | "register"
@@ -227,12 +228,11 @@ function App() {
         )}
 
         {view === "thread" && threadId && projectId && (
-          <ThreadFullPage
+          <PitchPage
             threadId={threadId}
             projectId={projectId}
             projectName={projectName}
             projectRole={projectRole}
-            currentUserId={user?.id}
           />
         )}
 

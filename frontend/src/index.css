@@ -9551,6 +9551,18 @@ button:disabled {
   flex-shrink: 0;
 }
 
+/* The sidebar stays dark in both themes, so in light mode it needs its own
+   light-on-dark text tokens instead of the page's dark text colours. */
+[data-theme="light"] .sb {
+  --text: #f2f2f4;
+  --text-secondary: #b4b4ba;
+  --text-dim: #85858c;
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --surface-3: rgba(255, 255, 255, 0.10);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-visible: rgba(255, 255, 255, 0.12);
+}
+
 .sb, .sb *:not(.material-symbols-outlined) {
   font-family: 'Inter', sans-serif !important;
 }
@@ -9975,7 +9987,7 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   padding: 0 32px;
-  background: rgba(19, 19, 22, 0.5);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
   backdrop-filter: blur(12px);
   position: sticky;
   top: 0;

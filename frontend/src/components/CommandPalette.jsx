@@ -6,7 +6,7 @@ import "./CommandPalette.css";
 const ACTIONS = [
   { id: "home", label: "Go to Dashboard", icon: "\u2302", section: "Navigation" },
   { id: "theme", label: "Toggle Theme", icon: "\u263D", section: "Actions" },
-  { id: "new-project", label: "New Project", icon: "+", section: "Actions" },
+  { id: "new-project", label: "New fund", icon: "+", section: "Actions" },
 ];
 
 export default function CommandPalette() {
@@ -41,7 +41,7 @@ export default function CommandPalette() {
         id: `project-${p.id}`,
         label: p.name,
         icon: p.name[0]?.toUpperCase(),
-        section: "Projects",
+        section: "Funds",
         type: "project",
         data: p,
       })
@@ -137,7 +137,7 @@ export default function CommandPalette() {
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search projects, actions..."
+            placeholder="Search funds, actions..."
           />
           <kbd className="cmd-kbd">esc</kbd>
         </div>
@@ -161,7 +161,7 @@ export default function CommandPalette() {
                     <span className="cmd-item-icon">{item.icon}</span>
                     <span className="cmd-item-label">{item.label}</span>
                     {item.type === "project" && (
-                      <span className="cmd-item-hint">Open project</span>
+                      <span className="cmd-item-hint">Open fund</span>
                     )}
                   </button>
                 );

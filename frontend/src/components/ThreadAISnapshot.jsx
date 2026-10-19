@@ -32,7 +32,7 @@ export default function ThreadAISnapshot({ threadId }) {
         disabled={loading}
       >
         <span className="thread-snapshot-icon">&#x2728;</span>
-        <span>{loading ? "Generating..." : "Thread Snapshot"}</span>
+        <span>{loading ? "Generating..." : "Pitch snapshot"}</span>
         {snapshot && <span className="thread-snapshot-arrow">{expanded ? "\u25B2" : "\u25BC"}</span>}
       </button>
 

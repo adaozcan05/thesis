@@ -66,43 +66,6 @@ AI_TOOLS = [
     {
         "type": "function",
         "function": {
-            "name": "create_project_event",
-            "description": "Create a calendar event visible to all project members. Use for milestones, meetings, deadlines.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string", "description": "Event title"},
-                    "event_date": {"type": "string", "description": "Date in YYYY-MM-DD format"},
-                    "event_type": {"type": "string", "enum": ["milestone", "meeting", "deadline", "custom"]},
-                    "start_time": {"type": "string", "description": "Start time in HH:MM format"},
-                    "end_time": {"type": "string", "description": "End time in HH:MM format"},
-                    "description": {"type": "string", "description": "Event description"},
-                },
-                "required": ["title", "event_date"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "create_personal_event",
-            "description": "Create a personal calendar event visible only to the current user.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string", "description": "Event title"},
-                    "event_date": {"type": "string", "description": "Date in YYYY-MM-DD format"},
-                    "start_time": {"type": "string", "description": "Start time in HH:MM format"},
-                    "end_time": {"type": "string", "description": "End time in HH:MM format"},
-                    "description": {"type": "string", "description": "Event description"},
-                },
-                "required": ["title", "event_date"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
             "name": "create_sticky_note",
             "description": "Create a sticky note in the current thread.",
             "parameters": {
@@ -127,12 +90,11 @@ def get_ai_tools() -> list[dict]:
 CHAT_SYSTEM_PROMPT = (
     "You are a helpful project assistant embedded in a collaborative workspace. "
     "You have access to shared context from ALL threads and channels in this project, "
-    "including documents, sticky notes, tasks, chat messages, and recent Git commits.\n\n"
+    "including documents, sticky notes, tasks and chat messages.\n\n"
     "Guidelines:\n"
     "- Be concise and actionable in your responses.\n"
     "- When referencing information from context, mention which thread or document it came from by name.\n"
     "- You can answer questions about documents, notes, tasks, and their status.\n"
-    "- When asked about code changes, reference specific commits by author and date.\n"
     "- If you're unsure about something, say so rather than guessing.\n"
     "- Use markdown formatting for structure when helpful.\n"
     "- NEVER generate hyperlinks or URLs. Do not use markdown link syntax like [text](url). "
@@ -141,7 +103,7 @@ CHAT_SYSTEM_PROMPT = (
 
 TOOL_INSTRUCTIONS = (
     "\n\nYou have tools to take actions in this project. "
-    "When the user asks you to create tasks, calendar events, sticky notes, or update tasks, "
+    "When the user asks you to create tasks, sticky notes, or update tasks, "
     "USE the appropriate tool — don't just describe what you would do. "
     "You can call multiple tools in parallel (e.g., to create several tasks at once). "
     "After executing tools, briefly confirm what you did.\n"
@@ -422,17 +384,6 @@ def build_shared_context(channel_id: int, project_id: int, db: Session, user=Non
 
         if total_chars >= MAX_CONTEXT_CHARS:
             break
-
-    # --- GitHub commits (project-level) ---
-    if total_chars < MAX_CONTEXT_CHARS:
-        try:
-            from .github_service import sync_commits as _sync, get_recent_commits_for_context
-            _sync(project_id, db)  # respects cooldown internally
-            commits_section = get_recent_commits_for_context(project_id, db, limit=20)
-            if commits_section:
-                context_parts, total_chars, _hit = _add_section(context_parts, total_chars, commits_section)
-        except Exception:
-            pass  # Don't block AI chat if sync fails
 
     return "\n".join(context_parts) if context_parts else ""
 

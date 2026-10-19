@@ -3,7 +3,6 @@ import { api } from "../api";
 import { useToast } from "./Toast";
 import useProjectStore from "../stores/projectStore";
 import Icon from "./Icon";
-import MiniCalendar from "./MiniCalendar";
 
 export default function Sidebar({
   user, projects, projectId,
@@ -62,7 +61,7 @@ export default function Sidebar({
 
   const handleDelete = async (e, id) => {
     e.stopPropagation();
-    if (!(await confirm("Delete this project and all its data?"))) return;
+    if (!(await confirm("Delete this fund and all its pitches?"))) return;
     onDeleteProject(id);
   };
 
@@ -92,7 +91,7 @@ export default function Sidebar({
           </button>
           {inProject && (
             <>
-              <button className={`sb-nav-item ${projectTab === "list" ? "active" : ""}`} onClick={() => setProjectTab("list")} title="Threads">
+              <button className={`sb-nav-item ${projectTab === "list" ? "active" : ""}`} onClick={() => setProjectTab("list")} title="Pitches">
                 <Icon name="chat_bubble" />
               </button>
               <button className={`sb-nav-item ${projectTab === "board" ? "active" : ""}`} onClick={() => setProjectTab("board")} title="Board">
@@ -101,14 +100,11 @@ export default function Sidebar({
               <button className={`sb-nav-item ${projectTab === "feed" ? "active" : ""}`} onClick={() => setProjectTab("feed")} title="Feed">
                 <Icon name="rss_feed" />
               </button>
-              <button className={`sb-nav-item ${projectTab === "calendar" ? "active" : ""}`} onClick={() => setProjectTab("calendar")} title="Calendar">
-                <Icon name="calendar_month" />
-              </button>
             </>
           )}
         </nav>
         <div className="sb-projects">
-          <button className="sb-add-btn" onClick={() => { onToggleCollapse(); setShowCreate(true); }} title="New project">
+          <button className="sb-add-btn" onClick={() => { onToggleCollapse(); setShowCreate(true); }} title="New fund">
             <Icon name="add" />
           </button>
           {filteredProjects.map((p) => (
@@ -142,7 +138,7 @@ export default function Sidebar({
           </div>
           <div className="sb-logo-text">
             <span className="sb-logo-title">Project Brain</span>
-            <span className="sb-logo-sub">Intelligence Hub</span>
+            <span className="sb-logo-sub">Investment research</span>
           </div>
         </div>
       </div>
@@ -164,7 +160,7 @@ export default function Sidebar({
               onClick={() => setProjectTab("list")}
             >
               <Icon name="chat_bubble" />
-              <span>Threads</span>
+              <span>Pitches</span>
             </button>
             <button
               className={`sb-nav-item ${projectTab === "board" ? "active" : ""}`}
@@ -180,13 +176,6 @@ export default function Sidebar({
               <Icon name="rss_feed" />
               <span>Feed</span>
             </button>
-            <button
-              className={`sb-nav-item ${projectTab === "calendar" ? "active" : ""}`}
-              onClick={() => setProjectTab("calendar")}
-            >
-              <Icon name="calendar_month" />
-              <span>Calendar</span>
-            </button>
           </>
         )}
 
@@ -198,25 +187,18 @@ export default function Sidebar({
         )}
       </nav>
 
-      {/* Mini Calendar */}
-      {inProject && projectId && (
-        <div className="sb-mini-cal-wrap">
-          <MiniCalendar projectId={projectId} />
-        </div>
-      )}
-
       {/* Bottom section */}
       <div className="sb-bottom">
         {/* Search */}
         <button className="sb-search-btn">
           <Icon name="search" className="sb-search-icon" />
-          <span>Search Projects</span>
+          <span>Search funds</span>
         </button>
 
         {/* Projects section */}
         <div className="sb-section">
           <div className="sb-section-header">
-            <span className="sb-section-label">Projects</span>
+            <span className="sb-section-label">Funds</span>
             <button className="sb-section-add" onClick={() => setShowCreate(!showCreate)}>
               <Icon name="add" />
             </button>
@@ -227,7 +209,7 @@ export default function Sidebar({
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Project name..."
+                placeholder="Fund name, e.g. KCL Investment Society"
                 maxLength={200}
                 autoFocus
                 onKeyDown={(e) => e.key === "Escape" && setShowCreate(false)}

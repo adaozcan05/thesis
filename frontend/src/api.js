@@ -24,7 +24,9 @@ async function request(path, options = {}) {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "Request failed" }));
-    throw new Error(err.detail || `HTTP ${res.status}`);
+    // FastAPI validation errors (422) come back as a list of {loc, msg}
+    const detail = Array.isArray(err.detail) ? err.detail.map((d) => d.msg).join("; ") : err.detail;
+    throw new Error(detail || `HTTP ${res.status}`);
   }
   if (res.status === 204) return null;
   return res.json();
@@ -93,10 +95,10 @@ export const api = {
 
   // Threads
   listThreads: (projectId) => request(`/projects/${projectId}/threads`),
-  createThread: (projectId, title, { visibility, editPermission } = {}) =>
+  createThread: (projectId, title, { visibility, editPermission, ticker, direction } = {}) =>
     request(`/projects/${projectId}/threads`, {
       method: "POST",
-      body: JSON.stringify({ title, visibility: visibility || undefined, edit_permission: editPermission || undefined }),
+      body: JSON.stringify({ title, ticker, direction, visibility: visibility || undefined, edit_permission: editPermission || undefined }),
     }),
   renameThread: (id, title) =>
     request(`/threads/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
@@ -150,7 +152,9 @@ export const api = {
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Request failed" }));
-      throw new Error(err.detail || `HTTP ${res.status}`);
+      // FastAPI validation errors (422) come back as a list of {loc, msg}
+    const detail = Array.isArray(err.detail) ? err.detail.map((d) => d.msg).join("; ") : err.detail;
+    throw new Error(detail || `HTTP ${res.status}`);
     }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -198,7 +202,9 @@ export const api = {
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Upload failed" }));
-      throw new Error(err.detail || `HTTP ${res.status}`);
+      // FastAPI validation errors (422) come back as a list of {loc, msg}
+    const detail = Array.isArray(err.detail) ? err.detail.map((d) => d.msg).join("; ") : err.detail;
+    throw new Error(detail || `HTTP ${res.status}`);
     }
     return res.json();
   },
@@ -390,50 +396,6 @@ export const api = {
   getThreadSnapshot: (threadId) =>
     request(`/threads/${threadId}/ai/snapshot`, { method: "POST" }),
 
-  // Calendar
-  getProjectCalendar: (projectId, month) =>
-    request(`/projects/${projectId}/calendar?month=${month}`),
-  getPersonalEvents: (month) =>
-    request(`/calendar/personal?month=${month}`),
-  createProjectEvent: (projectId, data) =>
-    request(`/projects/${projectId}/calendar/events`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  updateProjectEvent: (projectId, eventId, data) =>
-    request(`/projects/${projectId}/calendar/events/${eventId}`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    }),
-  deleteProjectEvent: (projectId, eventId) =>
-    request(`/projects/${projectId}/calendar/events/${eventId}`, {
-      method: "DELETE",
-    }),
-  createPersonalEvent: (data) =>
-    request(`/calendar/personal`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  updatePersonalEvent: (eventId, data) =>
-    request(`/calendar/personal/${eventId}`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    }),
-  deletePersonalEvent: (eventId) =>
-    request(`/calendar/personal/${eventId}`, { method: "DELETE" }),
-
-  // GitHub Integration
-  getGitHubConnection: (projectId) =>
-    request(`/projects/${projectId}/github`),
-  connectGitHub: (projectId, repoOwner, repoName, accessToken) =>
-    request(`/projects/${projectId}/github`, {
-      method: "POST",
-      body: JSON.stringify({ repo_owner: repoOwner, repo_name: repoName, access_token: accessToken }),
-    }),
-  disconnectGitHub: (projectId) =>
-    request(`/projects/${projectId}/github`, { method: "DELETE" }),
-  syncGitHub: (projectId) =>
-    request(`/projects/${projectId}/github/sync`, { method: "POST" }),
-  listGitHubCommits: (projectId, limit = 20) =>
-    request(`/projects/${projectId}/github/commits?limit=${limit}`),
+  draftPitch: (threadId) =>
+    request(`/threads/${threadId}/pitch/draft`, { method: "POST" }),
 };

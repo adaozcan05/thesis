@@ -1,11 +1,9 @@
 import { useState } from "react";
 import useProjectStore from "../stores/projectStore";
 import Icon from "./Icon";
-import ThreadListView from "./ThreadListView";
+import PitchList from "./PitchList";
 import ProjectFeed from "./ProjectFeed";
 import CanvasBoard from "./CanvasBoard";
-import CalendarView from "./CalendarView";
-import DailyAgendaView from "./DailyAgendaView";
 import WhatShouldIDoModal from "./WhatShouldIDoModal";
 
 export default function ProjectView({
@@ -17,7 +15,7 @@ export default function ProjectView({
   const goBack = useProjectStore((s) => s.goBack);
   const [showWsid, setShowWsid] = useState(false);
 
-  const tabLabel = projectTab === "daily-agenda" ? "Daily Agenda" : projectTab === "list" ? "Threads" : projectTab === "board" ? "Board" : projectTab === "calendar" ? "Calendar" : "Feed";
+  const tabLabel = projectTab === "list" ? "Pitches" : projectTab === "board" ? "Board" : "Feed";
 
   return (
     <div className="pv">
@@ -51,10 +49,10 @@ export default function ProjectView({
       </header>
 
       {projectTab === "list" && (
-        <ThreadListView
+        <PitchList
           projectId={projectId}
+          projectName={projectName}
           projectRole={projectRole}
-          currentUserId={currentUserId}
         />
       )}
       {projectTab === "feed" && (
@@ -71,20 +69,6 @@ export default function ProjectView({
           projectName={projectName}
           projectRole={projectRole}
           currentUserId={currentUserId}
-        />
-      )}
-      {projectTab === "calendar" && (
-        <CalendarView
-          projectId={projectId}
-          projectName={projectName}
-          projectRole={projectRole}
-        />
-      )}
-      {projectTab === "daily-agenda" && (
-        <DailyAgendaView
-          projectId={projectId}
-          projectName={projectName}
-          projectRole={projectRole}
         />
       )}
 
