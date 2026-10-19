@@ -5,6 +5,7 @@ import useProjectStore from "../stores/projectStore";
 import { PIPELINE, SECTIONS, stageMeta } from "../pitch";
 import Icon from "./Icon";
 import ThreadWindowContent from "./ThreadWindowContent";
+import MarketPanel from "./MarketPanel";
 import { StageChip, DirectionBadge } from "./PitchList";
 
 function StagePipeline({ stage, canEdit, onChange }) {
@@ -207,6 +208,8 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
 
       <div className="pp-body">
         <main className="pp-memo">
+          <MarketPanel ticker={pitch.ticker} />
+
           <div className="pp-memo-head">
             <div>
               <h2>Pitch memo</h2>

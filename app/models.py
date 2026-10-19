@@ -278,3 +278,17 @@ class ItemAccess(Base):
 
     user = relationship("User", foreign_keys=[user_id])
     granter = relationship("User", foreign_keys=[granted_by])
+
+
+class WatchlistItem(Base):
+    """A ticker the fund is keeping an eye on but hasn't pitched yet."""
+    __tablename__ = "watchlist_items"
+    __table_args__ = (UniqueConstraint("project_id", "ticker", name="uq_watchlist_project_ticker"),)
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    ticker = Column(String(12), nullable=False)
+    note = Column(String(300), nullable=True)
+    added_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    added_by = relationship("User")

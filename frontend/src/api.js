@@ -396,6 +396,21 @@ export const api = {
   getThreadSnapshot: (threadId) =>
     request(`/threads/${threadId}/ai/snapshot`, { method: "POST" }),
 
+  // Market data
+  getQuote: (ticker) => request(`/market/quote/${encodeURIComponent(ticker)}`),
+  getQuotes: (tickers) => request(`/market/quotes?tickers=${encodeURIComponent(tickers.join(","))}`),
+  getPriceHistory: (ticker, range = "1y") =>
+    request(`/market/history/${encodeURIComponent(ticker)}?range=${range}`),
+
+  // Watchlist
+  listWatchlist: (projectId) => request(`/projects/${projectId}/watchlist`),
+  addToWatchlist: (projectId, ticker, note) =>
+    request(`/projects/${projectId}/watchlist`, {
+      method: "POST",
+      body: JSON.stringify({ ticker, note: note || undefined }),
+    }),
+  removeFromWatchlist: (itemId) => request(`/watchlist/${itemId}`, { method: "DELETE" }),
+
   draftPitch: (threadId) =>
     request(`/threads/${threadId}/pitch/draft`, { method: "POST" }),
 };

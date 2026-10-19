@@ -587,3 +587,53 @@ class ThreadSnapshotResponse(BaseModel):
     id: int
     content: dict
     created_at: datetime
+
+
+# --- Market data & watchlist ---
+
+TICKER_PATTERN = r"^[A-Za-z0-9.\-^=]{1,12}$"
+
+
+class QuoteOut(BaseModel):
+    ticker: str
+    name: str | None = None
+    exchange: str | None = None
+    currency: str | None = None
+    price: float
+    previous_close: float | None = None
+    change_pct: float | None = None
+    market_cap: float | None = None
+    pe_trailing: float | None = None
+    pe_forward: float | None = None
+    dividend_yield: float | None = None
+    beta: float | None = None
+    year_high: float | None = None
+    year_low: float | None = None
+    sector: str | None = None
+    industry: str | None = None
+    as_of: float
+
+
+class PricePoint(BaseModel):
+    date: str
+    close: float
+
+
+class PriceHistoryOut(BaseModel):
+    ticker: str
+    range: str
+    points: list[PricePoint]
+
+
+class WatchlistCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    ticker: str = Field(..., min_length=1, max_length=12, pattern=TICKER_PATTERN)
+    note: str | None = Field(None, max_length=300)
+
+
+class WatchlistItemOut(BaseModel):
+    id: int
+    ticker: str
+    note: str | None = None
+    added_by_email: str | None = None
+    created_at: datetime

@@ -92,7 +92,10 @@ export default function Sidebar({
           {inProject && (
             <>
               <button className={`sb-nav-item ${projectTab === "list" ? "active" : ""}`} onClick={() => setProjectTab("list")} title="Pitches">
-                <Icon name="chat_bubble" />
+                <Icon name="query_stats" />
+              </button>
+              <button className={`sb-nav-item ${projectTab === "watchlist" ? "active" : ""}`} onClick={() => setProjectTab("watchlist")} title="Watchlist">
+                <Icon name="visibility" />
               </button>
               <button className={`sb-nav-item ${projectTab === "board" ? "active" : ""}`} onClick={() => setProjectTab("board")} title="Board">
                 <Icon name="dashboard" />
@@ -159,8 +162,15 @@ export default function Sidebar({
               className={`sb-nav-item ${projectTab === "list" ? "active" : ""}`}
               onClick={() => setProjectTab("list")}
             >
-              <Icon name="chat_bubble" />
+              <Icon name="query_stats" />
               <span>Pitches</span>
+            </button>
+            <button
+              className={`sb-nav-item ${projectTab === "watchlist" ? "active" : ""}`}
+              onClick={() => setProjectTab("watchlist")}
+            >
+              <Icon name="visibility" />
+              <span>Watchlist</span>
             </button>
             <button
               className={`sb-nav-item ${projectTab === "board" ? "active" : ""}`}

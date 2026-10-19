@@ -348,7 +348,7 @@
 .pp-details-title { flex: 1; min-width: 200px; }
 
 .pp-pipeline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.pp-steps { display: flex; list-style: none; margin: 0; padding: 0; overflow-x: auto; }
+.pp-steps { display: flex; list-style: none; margin: 0; padding: 0 0 4px; overflow-x: auto; scrollbar-width: thin; }
 .pp-step { position: relative; }
 .pp-step + .pp-step::before {
   content: "";
@@ -534,3 +534,189 @@
 .pp-research-panel .twc-send, .pp-research-panel .twc-add-btn { color: var(--text-secondary); }
 .pp-research-panel .twc-send-ai { background: var(--ai); color: #fff; }
 .pp-research-panel .twc-send-ai:hover { background: var(--ai); transform: none; box-shadow: none; }
+
+/* ==========================================================
+   Market data: panel (mk-*), price chart (pc-*), watchlist (wl-*)
+   ========================================================== */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mk-change {
+  display: inline-flex;
+  align-items: center;
+  font: 600 13px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mk-change .material-symbols-outlined { font-size: 22px; margin: -4px -2px -4px -6px; }
+.mk-change-up { color: var(--gain); }
+.mk-change-down { color: var(--loss); }
+.mk-change-flat { color: var(--text-secondary); }
+.mk-change-flat .material-symbols-outlined { font-size: 14px; margin: 0 3px 0 0; }
+.mk-change-suffix { margin-left: 5px; font-weight: 400; color: var(--text-secondary); }
+
+.mk {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 18px 14px;
+  margin-bottom: 28px;
+}
+.mk-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.mk-empty p { margin: 0; }
+.mk-empty .material-symbols-outlined { font-size: 26px; color: var(--text-dim); }
+.mk-empty code { font-size: 12.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+
+.mk-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mk-price-block { display: flex; align-items: baseline; gap: 12px; }
+.mk-price { font: 600 28px/1.1 var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.mk-sub { margin: 6px 0 10px; color: var(--text-secondary); font-size: 12.5px; }
+.mk-sub .mk-change { font-size: 12.5px; }
+
+.mk-ranges { display: inline-flex; background: var(--surface-2); border-radius: var(--radius-md); padding: 3px; gap: 2px; }
+.mk-ranges button {
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  padding: 5px 11px;
+  border-radius: 7px;
+  font: 600 12px var(--font-sans);
+  cursor: pointer;
+}
+:is(.pt, .pp) .mk-ranges button:hover { background: var(--surface-3); color: var(--text); }
+:is(.pt, .pp) .mk-ranges button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+.mk-chart { min-height: 220px; }
+.mk-chart-msg { margin: 0; padding: 90px 0; text-align: center; color: var(--text-dim); font-size: 13px; }
+
+.mk-skeleton { display: block; border-radius: 8px; background: var(--surface-2); animation: mk-pulse 1.4s ease-in-out infinite; }
+.mk-skeleton-price { width: 140px; height: 30px; }
+.mk-skeleton-chart { height: 220px; }
+@keyframes mk-pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .mk-skeleton { animation: none; } }
+
+.mk-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0;
+  margin: 14px 0 0;
+  border-top: 1px solid var(--border);
+}
+.mk-stat { padding: 12px 12px 4px 0; }
+.mk-stat dt { font-size: 11.5px; color: var(--text-secondary); margin-bottom: 4px; }
+.mk-stat dd { margin: 0; font: 600 15px var(--font-sans); font-variant-numeric: tabular-nums; }
+.mk-stat:last-child { grid-column: span 2; min-width: 220px; }
+
+.mk-range { padding-top: 7px; }
+.mk-range-track { position: relative; height: 4px; border-radius: 2px; background: var(--surface-3); }
+.mk-range-marker {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--surface);
+  transform: translate(-50%, -50%);
+}
+.mk-range-labels { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11.5px; font-weight: 500; color: var(--text-secondary); }
+
+.mk-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.mk-foot span { color: var(--text-dim); }
+
+/* Price chart */
+.pc { position: relative; width: 100%; }
+.pc-svg { display: block; overflow: visible; touch-action: pan-y; }
+.pc-svg:focus { outline: none; }
+.pc-svg:focus-visible { outline: 2px solid var(--ai); outline-offset: 4px; border-radius: 4px; }
+.pc-grid { stroke: var(--border); stroke-width: 1; shape-rendering: crispEdges; }
+.pc-tick { fill: var(--text-secondary); font: 11px var(--font-sans); font-variant-numeric: tabular-nums; }
+.pc-line { fill: none; stroke: var(--ai); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.pc-area { fill: var(--ai); opacity: 0.1; }
+.pc-crosshair { stroke: var(--text-dim); stroke-width: 1; shape-rendering: crispEdges; }
+.pc-dot { fill: var(--ai); stroke: var(--surface); stroke-width: 2; }
+.pc-tooltip {
+  position: absolute;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-visible);
+  box-shadow: var(--shadow-lg);
+  white-space: nowrap;
+}
+.pc-tooltip strong { font: 600 14px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text); }
+.pc-tooltip span { font-size: 11.5px; color: var(--text-secondary); }
+
+/* Price line on pitch cards */
+.pt-card-price { display: flex; align-items: baseline; gap: 8px; font: 600 13px var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text); min-height: 18px; }
+.pt-card-price .mk-change { font-size: 12px; }
+
+/* Watchlist */
+.wl-add .pt-new-fields { align-items: flex-end; }
+.wl-add-btn { height: 38px; }
+.wl-optional { font-style: normal; font-weight: 400; color: var(--text-dim); margin-left: 4px; }
+.wl-hint { margin: 10px 0 0; font-size: 12px; color: var(--text-secondary); }
+.wl-hint code { font-size: 11.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+
+.wl-table-wrap {
+  position: relative; /* contain the absolutely positioned .sr-only text inside the scroller */
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.wl-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.wl-table th, .wl-table td { padding: 12px 14px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--border-subtle); }
+.wl-table thead th {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.wl-table tbody tr:last-child > * { border-bottom: 0; }
+.wl-table tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
+.wl-table tbody th { font-weight: 500; min-width: 180px; }
+.wl-table tbody th .pt-ticker { display: block; font-size: 13.5px; margin-bottom: 2px; }
+.wl-name { color: var(--text-secondary); font-size: 12.5px; }
+.wl-num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wl-table .mk-change { justify-content: flex-end; }
+.wl-strong { font-weight: 600; }
+.wl-pos { width: 90px; padding: 4px 0; }
+.wl-note { color: var(--text-secondary); max-width: 240px; min-width: 140px; }
+.wl-dim { color: var(--text-dim); }
+.wl-actions { white-space: nowrap; text-align: right !important; }
+.wl-actions .pt-btn { padding: 6px 12px; }
+.wl-actions .pp-icon-btn { vertical-align: middle; margin-left: 4px; }

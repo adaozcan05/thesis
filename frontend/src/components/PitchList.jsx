@@ -3,6 +3,8 @@ import { api } from "../api";
 import useProjectStore from "../stores/projectStore";
 import { STAGES, stageMeta } from "../pitch";
 import Icon from "./Icon";
+import { Change } from "./MarketPanel";
+import { formatPrice } from "../format";
 
 const FILTERS = [
   { id: "active", label: "In progress", stages: ["idea", "researching", "voting"] },
@@ -127,6 +129,7 @@ export default function PitchList({ projectId, projectName, projectRole }) {
   const [filter, setFilter] = useState("active");
   const [sortBy, setSortBy] = useState("updated");
   const [creating, setCreating] = useState(false);
+  const [quotes, setQuotes] = useState({});
 
   const openThread = useProjectStore((s) => s.openThread);
   const canEdit = projectRole === "owner" || projectRole === "admin" || projectRole === "editor";
@@ -134,7 +137,11 @@ export default function PitchList({ projectId, projectName, projectRole }) {
   const load = useCallback(async () => {
     try {
       const data = await api.getBoard(projectId);
-      setPitches(data.threads || []);
+      const threads = data.threads || [];
+      setPitches(threads);
+      // Prices load after the cards so a slow data provider never blocks the list
+      const tickers = [...new Set(threads.map((t) => t.ticker).filter(Boolean))];
+      if (tickers.length) api.getQuotes(tickers).then(setQuotes).catch(() => {});
     } catch (err) {
       console.error("Failed to load pitches:", err);
     } finally {
@@ -230,6 +237,14 @@ export default function PitchList({ projectId, projectName, projectRole }) {
                   <DirectionBadge direction={p.direction} />
                 </div>
                 <h3 className="pt-card-title">{p.title}</h3>
+                <div className="pt-card-price">
+                  {quotes[p.ticker] && (
+                    <>
+                      {formatPrice(quotes[p.ticker].price, quotes[p.ticker].currency)}
+                      <Change pct={quotes[p.ticker].change_pct} />
+                    </>
+                  )}
+                </div>
                 <p className={`pt-card-thesis ${preview ? "" : "pt-card-thesis-empty"}`}>
                   {preview || "No thesis yet"}
                 </p>
