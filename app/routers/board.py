@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, get_db
 from ..dependencies import ROLE_LEVELS, _require_role
+from ..access import can_view, filter_visible, load_user_grants
 from .. import models, schemas
 
 router = APIRouter(tags=["board"])
@@ -43,14 +44,14 @@ def get_dashboard_stats(request: Request, current_user: models.User = Depends(ge
 def get_board(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     project, membership = _require_role(project_id, current_user, db, "viewer")
     threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
-    is_privileged = ROLE_LEVELS.get(membership.role, 0) >= ROLE_LEVELS["admin"]
+    grants = load_user_grants(db, current_user.id)
+    visible_threads = filter_visible(threads, current_user, membership, grants=grants)
     result = []
-    for t in threads:
+    for t in visible_threads:
         channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        visible_channels = filter_visible(channels, current_user, membership, parent_thread=t, grants=grants)
         chats = []
-        for ch in channels:
-            if ch.is_private and ch.created_by_id != current_user.id and not is_privileged:
-                continue
+        for ch in visible_channels:
             count = db.query(func.count(models.Message.id)).filter(models.Message.channel_id == ch.id).scalar()
             last_msg = (
                 db.query(models.Message.content)
@@ -61,20 +62,22 @@ def get_board(request: Request, project_id: int, current_user: models.User = Dep
             chats.append(schemas.ChannelDetailOut(
                 id=ch.id, thread_id=ch.thread_id, name=ch.name, type=ch.type,
                 is_private=ch.is_private, created_by_id=ch.created_by_id,
+                visibility=ch.visibility, edit_permission=ch.edit_permission,
+                ai_access=ch.ai_access,
                 message_count=count,
                 last_message=last_msg[0][:100] if last_msg else None,
             ))
 
         all_documents = db.query(models.Document).filter(models.Document.thread_id == t.id).order_by(models.Document.position).all()
-        documents = [d for d in all_documents if not d.is_private or d.created_by_id == current_user.id or is_privileged]
+        documents = filter_visible(all_documents, current_user, membership, parent_thread=t, grants=grants)
 
         all_sticky_notes = db.query(models.StickyNote).filter(models.StickyNote.thread_id == t.id).order_by(models.StickyNote.position).all()
-        sticky_notes = [n for n in all_sticky_notes if not n.is_private or n.created_by_id == current_user.id or is_privileged]
+        sticky_notes = filter_visible(all_sticky_notes, current_user, membership, parent_thread=t, grants=grants)
 
         all_tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).order_by(models.Task.position).all()
-        raw_tasks = [tk for tk in all_tasks if not tk.is_private or tk.created_by_id == current_user.id or is_privileged]
+        visible_tasks = filter_visible(all_tasks, current_user, membership, parent_thread=t, grants=grants)
         task_outs = []
-        for task in raw_tasks:
+        for task in visible_tasks:
             email = task.assignee.email if task.assignee else None
             task_outs.append(schemas.TaskOut(
                 **{c.name: getattr(task, c.name) for c in task.__table__.columns},
@@ -99,6 +102,9 @@ def get_board(request: Request, project_id: int, current_user: models.User = Dep
             plan_summary=getattr(t, "plan_summary", None),
             next_step=getattr(t, "next_step", None),
             blocker_reason=getattr(t, "blocker_reason", None),
+            visibility=t.visibility,
+            edit_permission=t.edit_permission,
+            ai_access=t.ai_access,
             created_at=t.created_at,
             updated_at=t.updated_at,
             last_activity=last_msg_time or t.updated_at,

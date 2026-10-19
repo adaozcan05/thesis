@@ -19,6 +19,7 @@ import ActivityFeed from "./components/ActivityFeed";
 import OnboardingTour from "./components/OnboardingTour";
 import InviteAcceptPage from "./components/InviteAcceptPage";
 import AdminPanel from "./components/AdminPanel";
+import ThreadFullPage from "./components/ThreadFullPage";
 import CommandPalette from "./components/CommandPalette";
 import ThreadAISnapshot from "./components/ThreadAISnapshot";
 import "./index.css";
@@ -51,7 +52,7 @@ function App() {
     projects, projectId, projectName, projectRole,
     view, channelId, threadId, documentId, channelType, channels,
     scrollToMessageId,
-    fetchProjects, selectProject, goHome, openChat, openDocument,
+    fetchProjects, selectProject, goHome, openChat, openDocument, openThread,
     backToBoard, showAdmin, setChannelId, setChannelType, setChannels,
     setScrollToMessageId, resumeChat, reset,
   } = useProjectStore();
@@ -151,7 +152,7 @@ function App() {
   }
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout ${sidebarCollapsed ? "sb-is-collapsed" : ""}`}>
       <Sidebar
         user={user}
         projects={projects}
@@ -223,6 +224,16 @@ function App() {
               onScrollComplete={() => setScrollToMessageId(null)}
             />
           </div>
+        )}
+
+        {view === "thread" && threadId && projectId && (
+          <ThreadFullPage
+            threadId={threadId}
+            projectId={projectId}
+            projectName={projectName}
+            projectRole={projectRole}
+            currentUserId={user?.id}
+          />
         )}
 
         {view === "document" && documentId && (

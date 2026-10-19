@@ -22,6 +22,7 @@ def list_members(request: Request, project_id: int, current_user: models.User = 
         user = db.get(models.User, m.user_id)
         result.append(schemas.MemberOut(
             id=m.id, user_id=m.user_id, email=user.email,
+            display_name=user.display_name,
             role=m.role, joined_at=m.joined_at,
         ))
     return result

@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { api } from "../api";
 import useProjectStore from "../stores/projectStore";
-import SearchBar from "./SearchBar";
+import Icon from "./Icon";
 import ThreadListView from "./ThreadListView";
 import ProjectFeed from "./ProjectFeed";
 import CanvasBoard from "./CanvasBoard";
+import CalendarView from "./CalendarView";
+import DailyAgendaView from "./DailyAgendaView";
 import WhatShouldIDoModal from "./WhatShouldIDoModal";
 
 export default function ProjectView({
@@ -13,22 +14,41 @@ export default function ProjectView({
   onShowMembers, onShowActivity, onShowAI,
 }) {
   const projectTab = useProjectStore((s) => s.projectTab);
+  const goBack = useProjectStore((s) => s.goBack);
   const [showWsid, setShowWsid] = useState(false);
 
+  const tabLabel = projectTab === "daily-agenda" ? "Daily Agenda" : projectTab === "list" ? "Threads" : projectTab === "board" ? "Board" : projectTab === "calendar" ? "Calendar" : "Feed";
+
   return (
-    <div className="project-view">
-      {/* Minimal header — just actions, no tabs (tabs are in sidebar now) */}
-      <div className="project-view-header">
-        <div className="project-view-header-left">
-          <h2 className="project-view-title">{projectName}</h2>
+    <div className="pv">
+      {/* Workspace header */}
+      <header className="pv-header">
+        <div className="pv-header-left">
+          <button className="pv-back" onClick={goBack} title="Go Back">
+            <Icon name="arrow_back" />
+          </button>
+          <h1 className="pv-title">{tabLabel}</h1>
+          <div className="pv-divider" />
+          <div className="pv-project-badge">
+            <span className="pv-project-dot" />
+            <span className="pv-project-name">{projectName}</span>
+          </div>
         </div>
-        <div className="project-view-header-right">
-          <SearchBar projectId={projectId} onResultClick={() => {}} />
-          <button className="pv-action" onClick={() => setShowWsid(true)}>Focus</button>
-          <button className="pv-action" onClick={onShowMembers}>Members</button>
-          <button className="pv-action" onClick={onShowAI}>AI</button>
+        <div className="pv-header-right">
+          <button className="pv-action" onClick={() => setShowWsid(true)}>
+            <Icon name="target" />
+            <span>Focus</span>
+          </button>
+          <button className="pv-action" onClick={onShowMembers}>
+            <Icon name="group" />
+            <span>Members</span>
+          </button>
+          <button className="pv-action" onClick={onShowAI}>
+            <Icon name="auto_awesome" />
+            <span>AI</span>
+          </button>
         </div>
-      </div>
+      </header>
 
       {projectTab === "list" && (
         <ThreadListView
@@ -51,8 +71,20 @@ export default function ProjectView({
           projectName={projectName}
           projectRole={projectRole}
           currentUserId={currentUserId}
-          onOpenChat={onOpenChat}
-          onOpenDocument={onOpenDocument}
+        />
+      )}
+      {projectTab === "calendar" && (
+        <CalendarView
+          projectId={projectId}
+          projectName={projectName}
+          projectRole={projectRole}
+        />
+      )}
+      {projectTab === "daily-agenda" && (
+        <DailyAgendaView
+          projectId={projectId}
+          projectName={projectName}
+          projectRole={projectRole}
         />
       )}
 

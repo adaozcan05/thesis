@@ -5,6 +5,7 @@ import {
   Controls,
   Handle,
   Position,
+  NodeResizer,
   useNodesState,
   useEdgesState,
   addEdge,
@@ -15,24 +16,17 @@ import {
 import "@xyflow/react/dist/style.css";
 import { api } from "../api";
 import useProjectStore from "../stores/projectStore";
+import Icon from "./Icon";
+import PermissionControl from "./PermissionControl";
+import AiAccessToggle from "./AiAccessToggle";
 
 /* ─── Constants ─── */
 const COLS = 8;
 const GAP_X = 110;
 const GAP_Y = 110;
-const SNAP_GRID = [96, 96];
+const SNAP_GRID = [16, 16];
 
 /* ─── Helpers ─── */
-function getThreadIcon(thread) {
-  const s = thread.status || "active";
-  if (s === "blocked") return "\u{1F6AB}";
-  if (s === "done") return "\u2705";
-  if (thread.tasks?.length && !thread.chats?.length && !thread.documents?.length) return "\u2611\uFE0F";
-  if (thread.documents?.length && !thread.chats?.length) return "\u{1F4C4}";
-  if (thread.chats?.length) return "\u{1F4AC}";
-  return "\u{1F4C1}";
-}
-
 function getStatusDotColor(thread) {
   const s = thread.status || "active";
   return s === "blocked" ? "#ef4444" : s === "done" ? "#22c55e" : "#3b82f6";
@@ -48,47 +42,296 @@ function timeAgo(dateStr) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-function getWinStore(pid) {
-  try { return JSON.parse(localStorage.getItem(`pb-wins-${pid}`) || "{}"); }
-  catch { return {}; }
-}
-function saveWinStore(pid, key, pos, size) {
-  const s = getWinStore(pid);
-  s[key] = { pos, size };
-  localStorage.setItem(`pb-wins-${pid}`, JSON.stringify(s));
+/* ═══════════════════════════════════════════
+   ThreadNode — Intelligence Node (Stitch)
+   ═══════════════════════════════════════════ */
+function getAccentColor(status) {
+  if (status === "blocked") return "var(--tc-error, #ef4444)";
+  if (status === "done") return "var(--tc-outline, #75757c)";
+  return "var(--tc-tertiary, #9093ff)";
 }
 
-/* ═══════════════════════════════════════════
-   ThreadNode — Desktop Icon
-   ═══════════════════════════════════════════ */
+function getStatusLabel(status) {
+  if (status === "blocked") return "Blocked";
+  if (status === "done") return "Archived";
+  return "Active";
+}
+
 function ThreadNode({ data }) {
-  const { thread, onDoubleClick, onContextMenu } = data;
+  const { thread, onDoubleClick, onContextMenu, onSave } = data;
   const status = thread.status || "active";
-  const tooltip = [
-    status.charAt(0).toUpperCase() + status.slice(1),
-    thread.owner_email ? thread.owner_email.split("@")[0] : "Unassigned",
-    thread.last_activity ? timeAgo(thread.last_activity) : "",
-  ].filter(Boolean).join(" \u00B7 ");
+  const accent = getAccentColor(status);
+  const tasksDone = thread.tasks?.filter(t => t.done).length || 0;
+  const tasksTotal = thread.tasks?.length || 0;
+  const progress = tasksTotal > 0 ? tasksDone / tasksTotal : 0;
+  const isDone = status === "done";
+  const isBlocked = status === "blocked";
+  const docs = thread.documents || [];
+  const chats = thread.chats || [];
+
+  // Build avatar stack: owner + unique task assignees
+  const avatars = [];
+  if (thread.owner_email) avatars.push(thread.owner_email);
+  const seen = new Set(avatars);
+  (thread.tasks || []).forEach(t => {
+    if (t.assignee_email && !seen.has(t.assignee_email)) {
+      seen.add(t.assignee_email);
+      avatars.push(t.assignee_email);
+    }
+  });
+  const maxAvatars = 3;
+  const visibleAvatars = avatars.slice(0, maxAvatars);
+  const overflowCount = avatars.length - maxAvatars;
+
+  // Pick a bottom card: first doc or first chat
+  const bottomItem = docs[0] ? { icon: "description", text: docs[0].title } :
+                     chats[0] ? { icon: "chat_bubble", text: chats[0].name } : null;
 
   return (
     <>
+      <NodeResizer minWidth={160} minHeight={100} lineClassName="cb-resize-line" handleClassName="cb-resize-handle" onResizeEnd={() => onSave?.()} />
       <Handle type="target" position={Position.Top} id="top" />
       <Handle type="target" position={Position.Left} id="left" />
       <Handle type="source" position={Position.Bottom} id="bottom" />
       <Handle type="source" position={Position.Right} id="right" />
       <div
-        className={`desktop-icon ${status === "done" ? "desktop-icon-done" : ""}`}
+        className={`cb-node ${isDone ? "cb-node-done" : ""} ${isBlocked ? "cb-node-blocked" : ""}`}
         onDoubleClick={(e) => { e.stopPropagation(); onDoubleClick(thread); }}
         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onContextMenu(e, thread); }}
       >
-        <div className="desktop-icon-graphic">
-          <span className="desktop-icon-emoji">{getThreadIcon(thread)}</span>
-          <span className="desktop-icon-dot" style={{ background: getStatusDotColor(thread) }} />
+        {/* Header: status dot + title + menu */}
+        <div className="cb-node-header">
+          <div className="cb-node-header-left">
+            <div className={`cb-node-dot ${!isDone ? "cb-node-dot-pulse" : ""}`} style={{ background: accent, boxShadow: !isDone ? `0 0 8px ${accent}` : "none" }} />
+            <p className="cb-node-title">{thread.title}</p>
+          </div>
+          <div className="cb-node-header-right">
+            {thread.ai_access === false && (
+              <AiAccessToggle itemId={thread.id} itemType="thread" aiAccess={false} compact />
+            )}
+            {thread.visibility && thread.visibility !== "all" && (
+              <PermissionControl itemId={thread.id} itemType="thread" visibility={thread.visibility} editPermission={thread.edit_permission || "editors"} compact />
+            )}
+            <button className="cb-node-menu" onClick={(e) => { e.stopPropagation(); e.preventDefault(); onContextMenu(e, thread); }}>
+              <Icon name="more_vert" />
+            </button>
+          </div>
         </div>
-        <span className="desktop-icon-label">{thread.title}</span>
-        <div className="desktop-icon-tooltip">{tooltip}</div>
+
+        {/* Avatar stack */}
+        {visibleAvatars.length > 0 && (
+          <div className="cb-node-avatars">
+            {visibleAvatars.map((email, i) => (
+              <div key={email} className="cb-node-avatar" style={{ zIndex: visibleAvatars.length - i }}>
+                {email.split("@")[0][0]?.toUpperCase()}
+              </div>
+            ))}
+            {overflowCount > 0 && (
+              <div className="cb-node-avatar cb-node-avatar-overflow" style={{ zIndex: 0 }}>+{overflowCount}</div>
+            )}
+          </div>
+        )}
+
+        {/* Quick actions — always visible */}
+        <div className="cb-node-actions">
+          <button className="cb-node-action" title="Open thread" onClick={(e) => { e.stopPropagation(); onDoubleClick(thread); }}>
+            <Icon name="chat_bubble" />
+          </button>
+          <button className="cb-node-action" title="Tasks" onClick={(e) => { e.stopPropagation(); onDoubleClick(thread); }}>
+            <Icon name="checklist" />
+          </button>
+          <button className="cb-node-action" title="Documents" onClick={(e) => { e.stopPropagation(); onDoubleClick(thread); }}>
+            <Icon name="description" />
+          </button>
+        </div>
+
+        {/* Progress bar */}
+        {tasksTotal > 0 && (
+          <div className="cb-node-progress">
+            <div className="cb-node-progress-bar">
+              <div className="cb-node-progress-fill" style={{ width: `${progress * 100}%`, background: accent }} />
+            </div>
+            <span className="cb-node-progress-text">{tasksDone}/{tasksTotal}</span>
+          </div>
+        )}
+
+        {/* Blocker reason */}
+        {isBlocked && thread.blocker_reason && (
+          <p className="cb-node-blocker">{thread.blocker_reason}</p>
+        )}
+
+        {/* Bottom attachment card */}
+        {bottomItem && (
+          <div className="cb-node-attach">
+            <Icon name={bottomItem.icon} className="cb-node-attach-icon" />
+            <span className="cb-node-attach-text">{bottomItem.text}</span>
+          </div>
+        )}
       </div>
     </>
+  );
+}
+
+/* ═══════════════════════════════════════════
+   QuickEditPanel — Centered overlay editor
+   ═══════════════════════════════════════════ */
+function QuickEditPanel({ thread, canEdit, onClose, onOpenFull, onReload, showPrompt, showConfirm }) {
+  const [title, setTitle] = useState(thread.title || "");
+  const [status, setStatus] = useState(thread.status || "active");
+  const [nextStep, setNextStep] = useState(thread.next_step || "");
+  const accent = getAccentColor(status);
+
+  useEffect(() => { setTitle(thread.title || ""); }, [thread.title]);
+  useEffect(() => { setStatus(thread.status || "active"); }, [thread.status]);
+  useEffect(() => { setNextStep(thread.next_step || ""); }, [thread.next_step]);
+
+  useEffect(() => {
+    const h = (e) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", h);
+    return () => document.removeEventListener("keydown", h);
+  }, [onClose]);
+
+  const saveTitle = async () => {
+    if (title.trim() && title !== thread.title) {
+      await api.updateThread(thread.id, { title: title.trim() });
+      onReload();
+    }
+  };
+
+  const changeStatus = async (s) => {
+    const update = { status: s };
+    if (s === "blocked") {
+      const r = await showPrompt("Why is this blocked?");
+      if (!r) return;
+      update.blocker_reason = r;
+    }
+    await api.updateThread(thread.id, update);
+    setStatus(s);
+    onReload();
+  };
+
+  const saveNextStep = async () => {
+    if (nextStep !== (thread.next_step || "")) {
+      await api.updateThread(thread.id, { next_step: nextStep || null });
+      onReload();
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!(await showConfirm(`Delete "${thread.title}" and all contents?`))) return;
+    await api.deleteThread(thread.id);
+    onClose();
+    onReload();
+  };
+
+  const owner = thread.owner_email?.split("@")[0];
+
+  return (
+    <div className="cb-qe-backdrop" onClick={onClose}>
+      <div className="cb-qe" onClick={(e) => e.stopPropagation()}>
+        {/* Selected node preview */}
+        <div className="cb-qe-node-preview" style={{ borderColor: accent }}>
+          <div className="cb-qe-node-badge" style={{ background: accent }}>
+            {getStatusLabel(status).toUpperCase()}
+          </div>
+          <div className="cb-qe-node-label">
+            <Icon name="alt_route" style={{ color: accent }} />
+            <span style={{ color: accent }}>{thread.title.slice(0, 24)}</span>
+          </div>
+          <h2 className="cb-qe-node-title">{thread.title}</h2>
+          {owner && (
+            <div className="cb-qe-node-avatars">
+              <div className="cb-qe-node-avatar">{owner[0]?.toUpperCase()}</div>
+            </div>
+          )}
+        </div>
+
+        {/* Editor panel */}
+        <div className="cb-qe-editor">
+          <div className="cb-qe-header">
+            <div className="cb-qe-header-left">
+              <Icon name="edit_note" />
+              <span>Quick Edit</span>
+            </div>
+            <div className="cb-qe-header-right">
+              {canEdit && (
+                <button className="cb-qe-header-btn cb-qe-header-danger" onClick={handleDelete}>
+                  <Icon name="delete" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="cb-qe-body">
+            <div className="cb-qe-field">
+              <label className="cb-qe-label">Thread Title</label>
+              {canEdit ? (
+                <input className="cb-qe-input" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle}
+                  onKeyDown={(e) => { if (e.key === "Enter") { saveTitle(); e.target.blur(); } }} />
+              ) : (
+                <p className="cb-qe-value">{title}</p>
+              )}
+            </div>
+
+            <div className="cb-qe-row">
+              <div className="cb-qe-field">
+                <label className="cb-qe-label">Status</label>
+                {canEdit ? (
+                  <div className="cb-qe-status-wrap">
+                    <div className="cb-qe-status-dot" style={{ background: accent }} />
+                    <select className="cb-qe-select" value={status} onChange={(e) => changeStatus(e.target.value)}>
+                      <option value="active">Active</option>
+                      <option value="blocked">Blocked</option>
+                      <option value="done">Done</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div className="cb-qe-status-wrap">
+                    <div className="cb-qe-status-dot" style={{ background: accent }} />
+                    <span className="cb-qe-value">{getStatusLabel(status)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="cb-qe-field">
+                <label className="cb-qe-label">Owner</label>
+                <div className="cb-qe-owner">
+                  {owner ? (
+                    <>
+                      <div className="cb-qe-owner-avatar">{owner[0]?.toUpperCase()}</div>
+                      <span>{owner}</span>
+                    </>
+                  ) : (
+                    <span className="cb-qe-empty">Unassigned</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="cb-qe-field">
+              <label className="cb-qe-label">Next Step</label>
+              <div className="cb-qe-nextstep">
+                <Icon name="arrow_forward_ios" className="cb-qe-nextstep-icon" />
+                {canEdit ? (
+                  <input className="cb-qe-nextstep-input" value={nextStep}
+                    onChange={(e) => setNextStep(e.target.value)} onBlur={saveNextStep}
+                    onKeyDown={(e) => { if (e.key === "Enter") { saveNextStep(); e.target.blur(); } }}
+                    placeholder="Define next action..." />
+                ) : (
+                  <span className={nextStep ? "cb-qe-value" : "cb-qe-empty"}>{nextStep || "No next step"}</span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="cb-qe-footer">
+            <button className="cb-qe-open-btn" onClick={() => onOpenFull(thread)}>
+              Open Full Detail
+              <Icon name="open_in_new" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -96,7 +339,7 @@ function ThreadNode({ data }) {
    StickyNode — Canvas Note
    ═══════════════════════════════════════════ */
 function StickyNode({ id, data }) {
-  const { content, color, onUpdate, onDelete } = data;
+  const { content, color, onUpdate, onDelete, onSave } = data;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(content || "");
   useEffect(() => { setText(content || ""); }, [content]);
@@ -104,17 +347,20 @@ function StickyNode({ id, data }) {
 
   return (
     <>
+      <NodeResizer minWidth={100} minHeight={60} lineClassName="cb-resize-line" handleClassName="cb-resize-handle" onResizeEnd={() => onSave?.()} />
       <Handle type="target" position={Position.Top} id="top" />
       <Handle type="target" position={Position.Left} id="left" />
       <Handle type="source" position={Position.Bottom} id="bottom" />
       <Handle type="source" position={Position.Right} id="right" />
-      <div className={`desktop-note desktop-note-${color || "yellow"}`} onDoubleClick={() => !editing && setEditing(true)}>
-        <button className="desktop-note-delete" onClick={() => onDelete(id)}>&times;</button>
+      <div className={`cb-note cb-note-${color || "yellow"}`} onDoubleClick={() => !editing && setEditing(true)}>
+        <button className="cb-note-delete" onClick={() => onDelete(id)}>
+          <Icon name="close" />
+        </button>
         {editing ? (
-          <textarea className="desktop-note-edit" value={text} onChange={(e) => setText(e.target.value)}
+          <textarea className="cb-note-edit" value={text} onChange={(e) => setText(e.target.value)}
             onBlur={save} onKeyDown={(e) => { if (e.key === "Escape") save(); }} autoFocus />
         ) : (
-          <div className="desktop-note-content">{content || "Double-click to edit..."}</div>
+          <div className="cb-note-content">{content || "Double-click to edit..."}</div>
         )}
       </div>
     </>
@@ -125,22 +371,25 @@ function StickyNode({ id, data }) {
    AreaNode — Grouping Zone (renamed from Folder)
    ═══════════════════════════════════════════ */
 function AreaNode({ id, data }) {
-  const { title, onUpdate, onDelete } = data;
+  const { title, onUpdate, onDelete, onSave } = data;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(title || "");
   useEffect(() => { setName(title || ""); }, [title]);
   const save = () => { setEditing(false); if (name !== title) onUpdate(id, { title: name }); };
 
   return (
-    <div className="desktop-area-zone" style={{ width: "100%", height: "100%" }}>
-      <div className="desktop-area-header">
+    <div className="cb-area" style={{ width: "100%", height: "100%" }}>
+      <NodeResizer minWidth={200} minHeight={150} lineClassName="cb-resize-line" handleClassName="cb-resize-handle" onResizeEnd={() => onSave?.()} />
+      <div className="cb-area-header">
         {editing ? (
-          <input className="desktop-area-input" value={name} onChange={(e) => setName(e.target.value)}
+          <input className="cb-area-input" value={name} onChange={(e) => setName(e.target.value)}
             onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { setName(title || ""); setEditing(false); } }} autoFocus />
         ) : (
-          <span className="desktop-area-title" onDoubleClick={() => setEditing(true)}>{title || "Untitled Area"}</span>
+          <span className="cb-area-title" onDoubleClick={() => setEditing(true)}>{title || "Untitled Area"}</span>
         )}
-        <button className="desktop-area-delete" onClick={() => onDelete(id)}>&times;</button>
+        <button className="cb-area-delete" onClick={() => onDelete(id)}>
+          <Icon name="close" />
+        </button>
       </div>
     </div>
   );
@@ -158,12 +407,12 @@ function ContextMenu({ x, y, items, onClose }) {
   }, [onClose]);
 
   return (
-    <div className="ctx-menu" style={{ left: x, top: y }} ref={ref}>
+    <div className="cb-ctx" style={{ left: x, top: y }} ref={ref}>
       {items.map((item, i) =>
-        item.separator ? <div key={i} className="ctx-menu-sep" /> : (
-          <button key={i} className={`ctx-menu-item ${item.danger ? "ctx-menu-danger" : ""}`}
+        item.separator ? <div key={i} className="cb-ctx-sep" /> : (
+          <button key={i} className={`cb-ctx-item ${item.danger ? "cb-ctx-danger" : ""}`}
             onClick={() => { item.action(); onClose(); }}>
-            {item.icon && <span className="ctx-menu-icon">{item.icon}</span>}
+            {item.icon && <span className="cb-ctx-icon">{item.icon}</span>}
             {item.label}
           </button>
         )
@@ -173,267 +422,118 @@ function ContextMenu({ x, y, items, onClose }) {
 }
 
 /* ═══════════════════════════════════════════
-   FloatingWindow — Thread detail (multi-instance)
+   PromptDialog — Styled replacement for browser prompt()
    ═══════════════════════════════════════════ */
-function FloatingWindow({
-  thread, canEdit, canAdmin, pos, size, zIndex, minimized, maximized,
-  initialTab, onClose, onFocus, onMinimize, onMaximize, onReload,
-  onOpenChat, onOpenDocument, onPosChange, onSizeChange,
-}) {
-  const [activeTab, setActiveTab] = useState(initialTab || "chat");
-  useEffect(() => { if (initialTab) setActiveTab(initialTab); }, [initialTab]);
-  const [addMenu, setAddMenu] = useState(false);
-  const [addingType, setAddingType] = useState(null);
-  const [cardTitle, setCardTitle] = useState("");
-  const [status, setStatus] = useState(thread.status || "active");
-  const [editingNext, setEditingNext] = useState(false);
-  const [nextStep, setNextStep] = useState(thread.next_step || "");
-  const addRef = useRef(null);
-
-  useEffect(() => { setStatus(thread.status || "active"); }, [thread.status]);
-  useEffect(() => { setNextStep(thread.next_step || ""); }, [thread.next_step]);
+function PromptDialog({ title, defaultValue, onConfirm, onCancel }) {
+  const [value, setValue] = useState(defaultValue || "");
+  const inputRef = useRef(null);
 
   useEffect(() => {
-    if (!addMenu) return;
-    const h = (e) => { if (addRef.current && !addRef.current.contains(e.target)) setAddMenu(false); };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [addMenu]);
-
-  const handleDrag = (e) => {
-    if (maximized) return;
-    if (e.target.closest("button") || e.target.closest("select") || e.target.closest("input")) return;
-    e.preventDefault();
-    const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
-    const move = (ev) => onPosChange({ x: ev.clientX - sx, y: ev.clientY - sy });
-    const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", up);
-  };
-
-  const handleResize = (e) => {
-    if (maximized) return;
-    e.preventDefault(); e.stopPropagation();
-    const sx = e.clientX, sy = e.clientY, sw = size.w, sh = size.h;
-    const move = (ev) => onSizeChange({ w: Math.max(360, sw + ev.clientX - sx), h: Math.max(300, sh + ev.clientY - sy) });
-    const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", up);
-  };
-
-  const createCard = async () => {
-    if (!addingType || (!cardTitle.trim() && addingType !== "sticky")) return;
-    try {
-      if (addingType === "chat") await api.createChannel(thread.id, cardTitle.trim(), "ai_chat");
-      else if (addingType === "document") await api.createDocument(thread.id, cardTitle.trim());
-      else if (addingType === "sticky") await api.createStickyNote(thread.id, cardTitle.trim() || "New note");
-      else if (addingType === "task") await api.createTask(thread.id, cardTitle.trim());
-    } catch (err) { console.error(err); }
-    setAddingType(null); setCardTitle(""); onReload();
-  };
-
-  const changeStatus = async (s) => {
-    const update = { status: s };
-    if (s === "blocked") { const r = prompt("Why is this blocked?"); if (!r) return; update.blocker_reason = r; }
-    await api.updateThread(thread.id, update); setStatus(s); onReload();
-  };
-
-  const saveNext = async () => {
-    setEditingNext(false);
-    if (nextStep !== (thread.next_step || "")) {
-      await api.updateThread(thread.id, { next_step: nextStep || null }); onReload();
-    }
-  };
-
-  const deleteThread = async () => {
-    if (!confirm(`Delete "${thread.title}" and all contents?`)) return;
-    await api.deleteThread(thread.id); onClose(); onReload();
-  };
-
-  const toggleTask = async (id, done) => { await api.updateTask(id, { done: !done }); onReload(); };
-
-  const deleteItem = async (type, id) => {
-    try {
-      if (type === "chat") await api.deleteChannel(id);
-      else if (type === "document") await api.deleteDocument(id);
-      else if (type === "sticky") await api.deleteStickyNote(id);
-      else if (type === "task") await api.deleteTask(id);
-    } catch (err) { console.error(err); }
-    onReload();
-  };
-
-  if (minimized) return null;
-
-  const tabs = [
-    { id: "chat", label: "Chat", count: thread.chats?.length || 0 },
-    { id: "tasks", label: "Tasks", count: thread.tasks?.length || 0 },
-    { id: "docs", label: "Docs", count: thread.documents?.length || 0 },
-    { id: "notes", label: "Notes", count: thread.sticky_notes?.length || 0 },
-  ];
-  const tasksDone = thread.tasks?.filter(t => t.done).length || 0;
-  const tasksTotal = thread.tasks?.length || 0;
-
-  const style = maximized
-    ? { left: 0, top: 0, width: "100%", height: "100%", zIndex, borderRadius: 0 }
-    : { left: pos.x, top: pos.y, width: size.w, height: size.h, zIndex };
+    setTimeout(() => { inputRef.current?.focus(); inputRef.current?.select(); }, 50);
+  }, []);
 
   return (
-    <div className="float-win" style={style} onMouseDown={onFocus}>
-      {/* Title bar */}
-      <div className="float-win-titlebar" onMouseDown={handleDrag}>
-        <div className="float-win-titlebar-left">
-          <span className="float-win-icon">{getThreadIcon(thread)}</span>
-          <span className="float-win-title">{thread.title}</span>
-        </div>
-        <div className="float-win-titlebar-right">
-          {canEdit && (
-            <select className="float-win-status-select" value={status} onChange={(e) => changeStatus(e.target.value)}>
-              <option value="active">Active</option>
-              <option value="blocked">Blocked</option>
-              <option value="done">Done</option>
-            </select>
-          )}
-          <button className="float-win-btn" onClick={onMinimize} title="Minimize">&ndash;</button>
-          <button className="float-win-btn" onClick={onMaximize} title={maximized ? "Restore" : "Maximize"}>
-            {maximized ? "\u229F" : "\u25A1"}
-          </button>
-          <button className="float-win-close" onClick={onClose} title="Close">&times;</button>
+    <div className="cb-prompt-backdrop" onClick={onCancel}>
+      <div className="cb-prompt" onClick={(e) => e.stopPropagation()}>
+        <p className="cb-prompt-title">{title}</p>
+        <input
+          ref={inputRef}
+          className="cb-prompt-input"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") onConfirm(value);
+            if (e.key === "Escape") onCancel();
+          }}
+          placeholder="Type here..."
+        />
+        <div className="cb-prompt-actions">
+          <button className="cb-prompt-cancel" onClick={onCancel}>Cancel</button>
+          <button className="cb-prompt-ok" onClick={() => onConfirm(value)}>OK</button>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Next step + blocker */}
-      <div className="float-win-nextstep">
-        {editingNext ? (
-          <input className="float-win-nextstep-input" value={nextStep}
-            onChange={(e) => setNextStep(e.target.value)} onBlur={saveNext}
-            onKeyDown={(e) => { if (e.key === "Enter") saveNext(); if (e.key === "Escape") { setNextStep(thread.next_step || ""); setEditingNext(false); } }}
-            placeholder="What's the next step?" autoFocus />
-        ) : (
-          <div className="float-win-nextstep-display" onClick={() => canEdit && setEditingNext(true)}>
-            <span className="float-win-nextstep-label">Next:</span>
-            <span className={nextStep ? "" : "float-win-nextstep-empty"}>
-              {nextStep || (canEdit ? "Click to set..." : "\u2014")}
-            </span>
-          </div>
-        )}
-        {status === "blocked" && thread.blocker_reason && (
-          <div className="float-win-blocker">{"\u{1F6AB}"} {thread.blocker_reason}</div>
-        )}
+/* ═══════════════════════════════════════════
+   ConfirmDialog — Styled replacement for browser confirm()
+   ═══════════════════════════════════════════ */
+function ConfirmDialog({ message, onConfirm, onCancel }) {
+  useEffect(() => {
+    const h = (e) => {
+      if (e.key === "Escape") onCancel();
+      if (e.key === "Enter") onConfirm();
+    };
+    document.addEventListener("keydown", h);
+    return () => document.removeEventListener("keydown", h);
+  }, [onConfirm, onCancel]);
+
+  return (
+    <div className="cb-prompt-backdrop" onClick={onCancel}>
+      <div className="cb-prompt" onClick={(e) => e.stopPropagation()}>
+        <p className="cb-prompt-title">{message}</p>
+        <div className="cb-prompt-actions">
+          <button className="cb-prompt-cancel" onClick={onCancel}>Cancel</button>
+          <button className="cb-prompt-ok cb-prompt-danger" onClick={onConfirm}>Delete</button>
+        </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Info bar */}
-      <div className="float-win-info">
-        <span className={`float-win-status-dot float-win-status-${status}`} />
-        <span className="float-win-status-label">{status}</span>
-        {thread.owner_email && (
-          <span className="float-win-owner">{thread.owner_email.split("@")[0]}</span>
-        )}
-      </div>
+/* ═══════════════════════════════════════════
+   CanvasInsight — Bottom-right intelligence widget
+   ═══════════════════════════════════════════ */
+function CanvasInsight({ threadCount, noteCount, linkCount, threads }) {
+  const [expanded, setExpanded] = useState(false);
+  const activeCount = threads.filter(t => (t.status || "active") === "active").length;
+  const blockedCount = threads.filter(t => t.status === "blocked").length;
+  const doneCount = threads.filter(t => t.status === "done").length;
 
-      {/* Tabs */}
-      <div className="float-win-tabs">
-        {tabs.map((t) => (
-          <button key={t.id} className={`float-win-tab ${activeTab === t.id ? "float-win-tab-active" : ""}`}
-            onClick={() => setActiveTab(t.id)}>
-            {t.label}
-            {t.count > 0 && <span className="float-win-tab-count">{t.id === "tasks" ? `${tasksDone}/${tasksTotal}` : t.count}</span>}
-          </button>
-        ))}
-      </div>
-
-      {/* Body */}
-      <div className="float-win-body">
-        {activeTab === "chat" && (
-          <div className="float-win-list">
-            {thread.chats?.map((ch) => (
-              <div key={ch.id} className="float-win-item float-win-item-clickable"
-                onClick={() => onOpenChat(ch.id, thread.id, ch.name)}>
-                <span className="float-win-item-icon">{ch.type === "ai_chat" ? "\u{1F4AC}" : "\u{1F4DD}"}</span>
-                <span className="float-win-item-name">{ch.name}</span>
-                <span className="float-win-item-meta">{ch.message_count} msgs</span>
-                {canEdit && <button className="float-win-item-delete"
-                  onClick={(e) => { e.stopPropagation(); deleteItem("chat", ch.id); }}>&times;</button>}
-              </div>
-            ))}
-            {!thread.chats?.length && <div className="float-win-empty">No chats yet</div>}
-          </div>
-        )}
-
-        {activeTab === "tasks" && (
-          <div className="float-win-list">
-            {thread.tasks?.map((task) => (
-              <div key={task.id} className={`float-win-item ${task.done ? "float-win-item-done" : ""}`}>
-                <label className="float-win-task-check">
-                  <input type="checkbox" checked={task.done} onChange={() => toggleTask(task.id, task.done)} />
-                </label>
-                <span className={`float-win-item-name ${task.done ? "float-win-name-done" : ""}`}>{task.title}</span>
-                {task.due_date && <span className="float-win-item-meta">{new Date(task.due_date).toLocaleDateString()}</span>}
-                {canEdit && <button className="float-win-item-delete" onClick={() => deleteItem("task", task.id)}>&times;</button>}
-              </div>
-            ))}
-            {!thread.tasks?.length && <div className="float-win-empty">No tasks yet</div>}
-          </div>
-        )}
-
-        {activeTab === "docs" && (
-          <div className="float-win-list">
-            {thread.documents?.map((doc) => (
-              <div key={doc.id} className="float-win-item float-win-item-clickable"
-                onClick={() => onOpenDocument(doc.id, thread.id)}>
-                <span className="float-win-item-icon">{"\u{1F4C4}"}</span>
-                <span className="float-win-item-name">{doc.title}</span>
-                {canEdit && <button className="float-win-item-delete"
-                  onClick={(e) => { e.stopPropagation(); deleteItem("document", doc.id); }}>&times;</button>}
-              </div>
-            ))}
-            {!thread.documents?.length && <div className="float-win-empty">No documents yet</div>}
-          </div>
-        )}
-
-        {activeTab === "notes" && (
-          <div className="float-win-list">
-            {thread.sticky_notes?.map((note) => (
-              <div key={note.id} className="float-win-item">
-                <span className="float-win-item-icon">{"\u{1F4CC}"}</span>
-                <span className="float-win-item-name">{note.content}</span>
-                {canEdit && <button className="float-win-item-delete" onClick={() => deleteItem("sticky", note.id)}>&times;</button>}
-              </div>
-            ))}
-            {!thread.sticky_notes?.length && <div className="float-win-empty">No notes yet</div>}
-          </div>
-        )}
-      </div>
-
-      {/* Footer: + New dropdown */}
-      {canEdit && (
-        <div className="float-win-footer">
-          {addingType ? (
-            <div className="float-win-add-form">
-              <input value={cardTitle} onChange={(e) => setCardTitle(e.target.value)}
-                placeholder={addingType === "sticky" ? "Note text..." : `${addingType} name...`}
-                onKeyDown={(e) => { if (e.key === "Enter") createCard(); if (e.key === "Escape") setAddingType(null); }}
-                autoFocus />
-              <button className="float-win-add-confirm" onClick={createCard}>Add</button>
-              <button className="float-win-add-cancel" onClick={() => setAddingType(null)}>&times;</button>
+  return (
+    <div className={`cb-insight ${expanded ? "cb-insight-expanded" : ""}`}>
+      <button className="cb-insight-toggle" onClick={() => setExpanded(!expanded)}>
+        <Icon name="insights" className="cb-insight-toggle-icon" />
+        <span>Canvas Intelligence</span>
+        <Icon name={expanded ? "expand_more" : "expand_less"} />
+      </button>
+      {expanded && (
+        <div className="cb-insight-body">
+          <div className="cb-insight-metrics">
+            <div className="cb-insight-metric">
+              <span className="cb-insight-metric-val">{threadCount}</span>
+              <span className="cb-insight-metric-label">Nodes</span>
             </div>
-          ) : (
-            <div className="float-win-add-wrap" ref={addRef}>
-              <button className="float-win-add-trigger" onClick={() => setAddMenu(!addMenu)}>+ New</button>
-              {addMenu && (
-                <div className="float-win-add-dropdown">
-                  <button onClick={() => { setAddingType("chat"); setAddMenu(false); }}>{"\u{1F4AC}"} Chat</button>
-                  <button onClick={() => { setAddingType("task"); setAddMenu(false); }}>{"\u2611\uFE0F"} Task</button>
-                  <button onClick={() => { setAddingType("document"); setAddMenu(false); }}>{"\u{1F4C4}"} Document</button>
-                  <button onClick={() => { setAddingType("sticky"); setAddMenu(false); }}>{"\u{1F4CC}"} Note</button>
-                </div>
-              )}
+            <div className="cb-insight-metric">
+              <span className="cb-insight-metric-val">{noteCount}</span>
+              <span className="cb-insight-metric-label">Notes</span>
             </div>
-          )}
+            <div className="cb-insight-metric">
+              <span className="cb-insight-metric-val">{linkCount}</span>
+              <span className="cb-insight-metric-label">Links</span>
+            </div>
+          </div>
+          <div className="cb-insight-status">
+            <div className="cb-insight-status-row">
+              <div className="cb-insight-status-dot" style={{ background: "var(--tc-tertiary)" }} />
+              <span>{activeCount} Active</span>
+            </div>
+            <div className="cb-insight-status-row">
+              <div className="cb-insight-status-dot" style={{ background: "var(--tc-error)" }} />
+              <span>{blockedCount} Blocked</span>
+            </div>
+            <div className="cb-insight-status-row">
+              <div className="cb-insight-status-dot" style={{ background: "var(--tc-outline)" }} />
+              <span>{doneCount} Archived</span>
+            </div>
+          </div>
+          <div className="cb-insight-online">
+            <div className="cb-insight-online-dot" />
+            <span>Cortex Engine Online</span>
+          </div>
         </div>
       )}
-
-      {!maximized && <div className="float-win-resize" onMouseDown={handleResize} />}
-      {canAdmin && <button className="float-win-delete-btn" onClick={deleteThread} title="Delete thread">{"\u{1F5D1}"}</button>}
     </div>
   );
 }
@@ -441,14 +541,15 @@ function FloatingWindow({
 /* ═══════════════════════════════════════════
    CanvasBoardInner — Main workspace
    ═══════════════════════════════════════════ */
-function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, onOpenDocument }) {
+function CanvasBoardInner({ projectId, projectRole, currentUserId }) {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(true);
-  const [showEdges, setShowEdges] = useState(false);
-  const [windows, setWindows] = useState({});
-  const [topZ, setTopZ] = useState(100);
+  const [showEdges, setShowEdges] = useState(true);
   const [ctxMenu, setCtxMenu] = useState(null);
+  const [quickEditThread, setQuickEditThread] = useState(null);
+  const [promptModal, setPromptModal] = useState(null);
+  const [confirmModal, setConfirmModal] = useState(null);
   const reactFlow = useReactFlow();
   const saveTimerRef = useRef(null);
   const canvasInitRef = useRef(false);
@@ -456,94 +557,62 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
 
   const canEdit = projectRole !== "viewer";
   const canAdmin = projectRole === "owner" || projectRole === "admin";
+  const openThreadPage = useProjectStore((s) => s.openThread);
 
-  const onOpenChatRef = useRef(onOpenChat);
-  const onOpenDocumentRef = useRef(onOpenDocument);
-  onOpenChatRef.current = onOpenChat;
-  onOpenDocumentRef.current = onOpenDocument;
+  const showPrompt = useCallback((title, defaultValue = "") => {
+    return new Promise((resolve) => {
+      setPromptModal({
+        title,
+        defaultValue,
+        onConfirm: (val) => { setPromptModal(null); resolve(val); },
+        onCancel: () => { setPromptModal(null); resolve(null); },
+      });
+    });
+  }, []);
+  const showPromptRef = useRef(showPrompt);
+  showPromptRef.current = showPrompt;
+
+  const showConfirm = useCallback((message) => {
+    return new Promise((resolve) => {
+      setConfirmModal({
+        message,
+        onConfirm: () => { setConfirmModal(null); resolve(true); },
+        onCancel: () => { setConfirmModal(null); resolve(false); },
+      });
+    });
+  }, []);
+  const showConfirmRef = useRef(showConfirm);
+  showConfirmRef.current = showConfirm;
 
   const nodeTypes = useMemo(() => ({ thread: ThreadNode, canvasNote: StickyNode, folder: AreaNode }), []);
   const defaultEdgeOptions = useMemo(() => ({ type: "smoothstep", markerEnd: { type: MarkerType.ArrowClosed }, style: { strokeWidth: 2 } }), []);
 
-  /* ── Window management ── */
-  const openWindow = useCallback((thread, tab) => {
-    const key = `thread-${thread.id}`;
-    setTopZ(z => {
-      setWindows(prev => {
-        if (prev[key]) {
-          return { ...prev, [key]: { ...prev[key], minimized: false, zIndex: z + 1, activeTab: tab || prev[key].activeTab || "chat" } };
-        }
-        const saved = getWinStore(projectId)[key];
-        const off = Object.keys(prev).length * 30;
-        return { ...prev, [key]: {
-          type: "thread", data: thread,
-          pos: saved?.pos || { x: 200 + off, y: 80 + off },
-          size: saved?.size || { w: 480, h: 520 },
-          minimized: false, maximized: false, zIndex: z + 1, activeTab: tab || "chat",
-        }};
-      });
-      return z + 1;
-    });
-  }, [projectId]);
-
-  const closeWindow = useCallback((key) => {
-    setWindows(prev => {
-      const w = prev[key];
-      if (w) saveWinStore(projectId, key, w.pos, w.size);
-      const { [key]: _, ...rest } = prev;
-      return rest;
-    });
-  }, [projectId]);
-
-  const focusWindow = useCallback((key) => {
-    setTopZ(z => { setWindows(p => ({ ...p, [key]: { ...p[key], zIndex: z + 1 } })); return z + 1; });
-  }, []);
-
-  const minimizeWindow = useCallback((key) => {
-    setWindows(p => ({ ...p, [key]: { ...p[key], minimized: true } }));
-  }, []);
-
-  const maximizeWindow = useCallback((key) => {
-    setWindows(p => ({ ...p, [key]: { ...p[key], maximized: !p[key].maximized } }));
-  }, []);
-
-  const updateWinPos = useCallback((key, pos) => {
-    setWindows(p => ({ ...p, [key]: { ...p[key], pos } }));
-  }, []);
-
-  const updateWinSize = useCallback((key, size) => {
-    setWindows(p => ({ ...p, [key]: { ...p[key], size } }));
-  }, []);
-
-  const openWindowRef = useRef(openWindow);
-  openWindowRef.current = openWindow;
-
-  /* ── Double-click opens window ── */
-  const handleDblClick = useCallback((thread) => { openWindowRef.current(thread); }, []);
+  /* ── Double-click opens thread full page ── */
+  const handleDblClick = useCallback((thread) => { openThreadPage(thread.id); }, [openThreadPage]);
   const handleDblClickRef = useRef(handleDblClick);
   handleDblClickRef.current = handleDblClick;
 
   /* ── Icon context menu ── */
   const handleIconCtx = useCallback((e, thread) => {
     setCtxMenu({ x: e.clientX, y: e.clientY, items: [
-      { icon: "\u{1F4C2}", label: "Open", action: () => openWindowRef.current(thread) },
+      { icon: "\u{1F4C2}", label: "Open", action: () => openThreadPage(thread.id) },
       { icon: "\u270F\uFE0F", label: "Rename", action: async () => {
-        const n = prompt("Rename thread:", thread.title);
+        const n = await showPromptRef.current("Rename thread:", thread.title);
         if (n?.trim()) { await api.updateThread(thread.id, { title: n.trim() }); reloadBoardRef.current(); }
       }},
       { separator: true },
       { icon: "\u{1F7E2}", label: "Set Active", action: async () => { await api.updateThread(thread.id, { status: "active" }); reloadBoardRef.current(); }},
       { icon: "\u{1F534}", label: "Set Blocked", action: async () => {
-        const r = prompt("Why is this blocked?");
+        const r = await showPromptRef.current("Why is this blocked?");
         if (r) { await api.updateThread(thread.id, { status: "blocked", blocker_reason: r }); reloadBoardRef.current(); }
       }},
       { icon: "\u2705", label: "Set Done", action: async () => { await api.updateThread(thread.id, { status: "done" }); reloadBoardRef.current(); }},
       { separator: true },
       { icon: "\u{1F5D1}", label: "Delete", danger: true, action: async () => {
-        if (confirm(`Delete "${thread.title}"?`)) { await api.deleteThread(thread.id); closeWindow(`thread-${thread.id}`); reloadBoardRef.current(); }
+        if (await showConfirmRef.current(`Delete "${thread.title}"?`)) { await api.deleteThread(thread.id); reloadBoardRef.current(); }
       }},
     ]});
-  }, [closeWindow]);
+  }, [openThreadPage]);
   const handleIconCtxRef = useRef(handleIconCtx);
   handleIconCtxRef.current = handleIconCtx;
 
@@ -554,7 +623,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
     const fp = reactFlow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
     setCtxMenu({ x: e.clientX, y: e.clientY, items: [
       { icon: "\u{1F9F5}", label: "New Thread", action: async () => {
-        const t = prompt("Thread name:"); if (t?.trim()) { await api.createThread(projectId, t.trim()); reloadBoardRef.current(); }
+        const t = await showPromptRef.current("Thread name:"); if (t?.trim()) { await api.createThread(projectId, t.trim()); reloadBoardRef.current(); }
       }},
       { icon: "\u{1F4DD}", label: "New Note", action: () => {
         setNodes(n => [...n, { id: `cnote-${Date.now()}`, type: "canvasNote", position: fp, style: { width: 200 },
@@ -586,30 +655,29 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
       if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
       if (e.key === "Escape") {
         if (ctxMenu) { setCtxMenu(null); return; }
-        const open = Object.entries(windows).filter(([, w]) => !w.minimized);
-        if (open.length) { const top = open.sort((a, b) => b[1].zIndex - a[1].zIndex)[0]; closeWindow(top[0]); }
         return;
       }
 
       if ((e.metaKey || e.ctrlKey) && e.key === "o") {
         e.preventDefault();
         const sel = reactFlow.getNodes().find(n => n.selected && n.type === "thread");
-        if (sel) openWindowRef.current(sel.data.thread);
+        if (sel) openThreadPage(sel.data.thread.id);
         return;
       }
 
       if (e.key === "Enter") {
         const sel = reactFlow.getNodes().find(n => n.selected && n.type === "thread");
         if (sel) {
-          const name = prompt("Rename thread:", sel.data.thread.title);
-          if (name?.trim()) api.updateThread(sel.data.thread.id, { title: name.trim() }).then(() => reloadBoardRef.current());
+          showPromptRef.current("Rename thread:", sel.data.thread.title).then(name => {
+            if (name?.trim()) api.updateThread(sel.data.thread.id, { title: name.trim() }).then(() => reloadBoardRef.current());
+          });
         }
         return;
       }
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [windows, ctxMenu, closeWindow, reactFlow]);
+  }, [ctxMenu, reactFlow, openThreadPage]);
 
   /* ── Focus mode bridge (Feed → Desktop) ── */
   const focusThread = useProjectStore((s) => s.focusThread);
@@ -637,12 +705,9 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
       setTimeout(() => el.classList.remove("desktop-icon-pulse"), 1500);
     }
 
-    // Auto-open the floating window
-    const thread = targetNode.data?.thread;
-    if (thread) {
-      setTimeout(() => openWindowRef.current(thread, tab), 450);
-    }
-  }, [focusThread, loading, reactFlow, clearFocusThread]);
+    // Auto-open thread full page
+    setTimeout(() => openThreadPage(threadId), 450);
+  }, [focusThread, loading, reactFlow, clearFocusThread, openThreadPage]);
 
   /* ── Canvas save ── */
   const debouncedSave = useCallback(() => {
@@ -694,16 +759,9 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
             id: `thread-${t.id}`, type: "thread",
             position: ex?.position || { x: (i % COLS) * GAP_X + 20, y: Math.floor(i / COLS) * GAP_Y + 20 },
             parentId: ex?.parentId,
-            data: { thread: t, onDoubleClick: th => handleDblClickRef.current(th), onContextMenu: (e, th) => handleIconCtxRef.current(e, th) },
+            style: ex?.style,
+            data: { thread: t, onDoubleClick: th => handleDblClickRef.current(th), onContextMenu: (e, th) => handleIconCtxRef.current(e, th), onSave: () => debouncedSaveRef.current() },
           };
-        });
-        setWindows(p => {
-          const u = { ...p };
-          for (const k in u) if (u[k].type === "thread") {
-            const fresh = board.threads.find(t => `thread-${t.id}` === k);
-            if (fresh) u[k] = { ...u[k], data: fresh };
-          }
-          return u;
         });
         const other = prev.filter(n => n.type !== "thread");
         return [...tNodes, ...other].sort((a, b) => (a.type === "folder" ? -1 : 0) - (b.type === "folder" ? -1 : 0));
@@ -725,11 +783,13 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
 
       const tNodes = board.threads.map((t, i) => {
         const s = saved[`thread-${t.id}`];
+        const savedStyle = s?.width ? { width: s.width, height: s.height } : undefined;
         return {
           id: `thread-${t.id}`, type: "thread",
           position: s?.position || { x: (i % COLS) * GAP_X + 20, y: Math.floor(i / COLS) * GAP_Y + 20 },
           parentId: s?.parentId,
-          data: { thread: t, onDoubleClick: th => handleDblClickRef.current(th), onContextMenu: (e, th) => handleIconCtxRef.current(e, th) },
+          style: savedStyle,
+          data: { thread: t, onDoubleClick: th => handleDblClickRef.current(th), onContextMenu: (e, th) => handleIconCtxRef.current(e, th), onSave: () => debouncedSaveRef.current() },
         };
       });
 
@@ -751,6 +811,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
 
   const onConnect = useCallback((c) => {
     setEdges(eds => addEdge({ ...c, type: "smoothstep", markerEnd: { type: MarkerType.ArrowClosed } }, eds));
+    setShowEdges(true);
     setTimeout(() => debouncedSaveRef.current(), 0);
   }, [setEdges]);
 
@@ -779,7 +840,7 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
   const onEdgesDelete = useCallback(() => { setTimeout(() => debouncedSaveRef.current(), 0); }, []);
 
   /* ── Toolbar actions ── */
-  const addThread = async () => { const t = prompt("Thread name:"); if (t?.trim()) { await api.createThread(projectId, t.trim()); reloadBoardRef.current(); } };
+  const addThread = async () => { const t = await showPromptRef.current("Thread name:"); if (t?.trim()) { await api.createThread(projectId, t.trim()); reloadBoardRef.current(); } };
   const addNote = () => {
     const c = reactFlow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
     setNodes(n => [...n, { id: `cnote-${Date.now()}`, type: "canvasNote", position: c, style: { width: 200 },
@@ -793,21 +854,26 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
     setTimeout(() => debouncedSaveRef.current(), 0);
   };
 
-  const minimizedWins = Object.entries(windows).filter(([, w]) => w.minimized);
-
-  if (loading) return <div className="canvas-board-loading">Loading workspace...</div>;
+  if (loading) return <div className="cb-loading">Loading workspace...</div>;
 
   return (
-    <div className="canvas-board" ref={boardRef}>
+    <div className="cb" ref={boardRef}>
       {canEdit && (
-        <div className="canvas-toolbar">
-          <button className="canvas-toolbar-btn" onClick={addThread}>+ Thread</button>
-          <button className="canvas-toolbar-btn" onClick={addNote}>+ Note</button>
-          <button className="canvas-toolbar-btn" onClick={addArea}>+ Area</button>
-          <div className="canvas-toolbar-sep" />
-          <button className={`canvas-toolbar-btn ${showEdges ? "canvas-toolbar-btn-active" : ""}`}
+        <div className="cb-toolbar">
+          <button className="cb-toolbar-btn" onClick={addThread}>
+            <Icon name="add" /><span>Thread</span>
+          </button>
+          <button className="cb-toolbar-btn" onClick={addNote}>
+            <Icon name="sticky_note_2" /><span>Note</span>
+          </button>
+          <button className="cb-toolbar-btn" onClick={addArea}>
+            <Icon name="dashboard" /><span>Area</span>
+          </button>
+          <div className="cb-toolbar-sep" />
+          <button className={`cb-toolbar-btn ${showEdges ? "cb-toolbar-btn-active" : ""}`}
             onClick={() => setShowEdges(s => !s)}>
-            {showEdges ? "Hide Links" : "Links"}
+            <Icon name={showEdges ? "visibility_off" : "link"} />
+            <span>{showEdges ? "Hide" : "Links"}</span>
           </button>
         </div>
       )}
@@ -816,8 +882,8 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
         nodes={nodes}
         edges={showEdges ? edges : []}
         onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={showEdges ? onConnect : undefined}
+        onEdgesChange={showEdges ? onEdgesChange : undefined}
+        onConnect={onConnect}
         onNodeDragStop={onNodeDragStop}
         onEdgesDelete={onEdgesDelete}
         nodeTypes={nodeTypes}
@@ -825,47 +891,73 @@ function CanvasBoardInner({ projectId, projectRole, currentUserId, onOpenChat, o
         fitView={!canvasInitRef.current}
         fitViewOptions={{ padding: 0.3 }}
         deleteKeyCode="Backspace"
-        connectionLineStyle={{ strokeWidth: 2 }}
+        connectionLineStyle={{ strokeWidth: 2, stroke: "rgba(144,147,255,0.5)" }}
+        connectionRadius={24}
         snapToGrid
         snapGrid={SNAP_GRID}
+        minZoom={0.1}
+        maxZoom={3}
+        zoomOnScroll
+        panOnScroll={false}
+        panOnDrag
+        selectionOnDrag={false}
         onPaneContextMenu={handleDesktopCtx}
-        onPaneClick={() => setCtxMenu(null)}
+        onPaneClick={() => { setCtxMenu(null); setQuickEditThread(null); }}
+        onNodeClick={(e, node) => { if (node.type === "thread") setQuickEditThread(node.data.thread); }}
       >
-        <Background gap={SNAP_GRID[0]} size={1} />
-        <Controls />
+        <Background variant="dots" gap={24} size={1.2} color="#47474e" />
+        <Controls className="cb-controls" showInteractive={false} />
       </ReactFlow>
 
-      {/* Floating Windows */}
-      {Object.entries(windows).map(([key, win]) => (
-        <FloatingWindow
-          key={key} thread={win.data} canEdit={canEdit} canAdmin={canAdmin}
-          pos={win.pos} size={win.size} zIndex={win.zIndex}
-          minimized={win.minimized} maximized={win.maximized}
-          initialTab={win.activeTab}
-          onClose={() => closeWindow(key)} onFocus={() => focusWindow(key)}
-          onMinimize={() => minimizeWindow(key)} onMaximize={() => maximizeWindow(key)}
+      {/* Quick Edit Panel */}
+      {quickEditThread && (
+        <QuickEditPanel
+          thread={quickEditThread}
+          canEdit={canEdit}
+          onClose={() => setQuickEditThread(null)}
+          onOpenFull={(thread) => { setQuickEditThread(null); openThreadPage(thread.id); }}
           onReload={() => reloadBoardRef.current()}
-          onOpenChat={(...a) => onOpenChatRef.current(...a)}
-          onOpenDocument={(...a) => onOpenDocumentRef.current(...a)}
-          onPosChange={(p) => updateWinPos(key, p)} onSizeChange={(s) => updateWinSize(key, s)}
+          showPrompt={showPrompt}
+          showConfirm={showConfirm}
         />
-      ))}
-
-      {/* Dock strip for minimized windows */}
-      {minimizedWins.length > 0 && (
-        <div className="win-dock">
-          {minimizedWins.map(([key, win]) => (
-            <button key={key} className="win-dock-chip"
-              onClick={() => { setTopZ(z => { setWindows(p => ({ ...p, [key]: { ...p[key], minimized: false, zIndex: z + 1 } })); return z + 1; }); }}>
-              <span className="win-dock-icon">{getThreadIcon(win.data)}</span>
-              <span className="win-dock-label">{win.data.title}</span>
-            </button>
-          ))}
-        </div>
       )}
+
+      {/* FAB */}
+      {canEdit && (
+        <button className="cb-fab" onClick={addThread} title="New Thread">
+          <Icon name="add" filled />
+        </button>
+      )}
+
+      {/* Canvas Insight Widget */}
+      <CanvasInsight
+        threadCount={nodes.filter(n => n.type === "thread").length}
+        noteCount={nodes.filter(n => n.type === "canvasNote").length}
+        linkCount={edges.length}
+        threads={nodes.filter(n => n.type === "thread").map(n => n.data?.thread).filter(Boolean)}
+      />
 
       {/* Context Menu */}
       {ctxMenu && <ContextMenu x={ctxMenu.x} y={ctxMenu.y} items={ctxMenu.items} onClose={() => setCtxMenu(null)} />}
+
+      {/* Prompt Dialog */}
+      {promptModal && (
+        <PromptDialog
+          title={promptModal.title}
+          defaultValue={promptModal.defaultValue}
+          onConfirm={promptModal.onConfirm}
+          onCancel={promptModal.onCancel}
+        />
+      )}
+
+      {/* Confirm Dialog */}
+      {confirmModal && (
+        <ConfirmDialog
+          message={confirmModal.message}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={confirmModal.onCancel}
+        />
+      )}
     </div>
   );
 }

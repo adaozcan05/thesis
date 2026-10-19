@@ -29,17 +29,125 @@ MAX_CONTEXT_CHARS = 60_000  # ~15k tokens approx
 MAX_CHAT_HISTORY = 100
 MAX_SHARED_MESSAGES_PER_CHANNEL = 30
 
+# --- AI Tool definitions (OpenAI function calling) ---
+AI_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "create_task",
+            "description": "Create a new task in the current thread. Use when the user asks to add a task, to-do, or action item.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "The task title"},
+                    "due_date": {"type": "string", "description": "Due date in YYYY-MM-DD format"},
+                },
+                "required": ["title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_task",
+            "description": "Update an existing task. Can mark done/undone, change title or due date. Use task IDs from the project context.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {"type": "integer", "description": "The ID of the task to update"},
+                    "title": {"type": "string", "description": "New title"},
+                    "done": {"type": "boolean", "description": "Mark as done (true) or not done (false)"},
+                    "due_date": {"type": "string", "description": "New due date in YYYY-MM-DD format"},
+                },
+                "required": ["task_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_project_event",
+            "description": "Create a calendar event visible to all project members. Use for milestones, meetings, deadlines.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Event title"},
+                    "event_date": {"type": "string", "description": "Date in YYYY-MM-DD format"},
+                    "event_type": {"type": "string", "enum": ["milestone", "meeting", "deadline", "custom"]},
+                    "start_time": {"type": "string", "description": "Start time in HH:MM format"},
+                    "end_time": {"type": "string", "description": "End time in HH:MM format"},
+                    "description": {"type": "string", "description": "Event description"},
+                },
+                "required": ["title", "event_date"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_personal_event",
+            "description": "Create a personal calendar event visible only to the current user.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Event title"},
+                    "event_date": {"type": "string", "description": "Date in YYYY-MM-DD format"},
+                    "start_time": {"type": "string", "description": "Start time in HH:MM format"},
+                    "end_time": {"type": "string", "description": "End time in HH:MM format"},
+                    "description": {"type": "string", "description": "Event description"},
+                },
+                "required": ["title", "event_date"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_sticky_note",
+            "description": "Create a sticky note in the current thread.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "content": {"type": "string", "description": "The note content"},
+                    "color": {"type": "string", "enum": ["yellow", "pink", "blue", "green", "purple"]},
+                },
+                "required": ["content"],
+            },
+        },
+    },
+]
+
+
+def get_ai_tools() -> list[dict]:
+    """Return the OpenAI tool definitions for AI chat."""
+    return AI_TOOLS
+
+
 # --- System prompt templates ---
 CHAT_SYSTEM_PROMPT = (
     "You are a helpful project assistant embedded in a collaborative workspace. "
     "You have access to shared context from ALL threads and channels in this project, "
-    "including documents, sticky notes, tasks, and chat messages.\n\n"
+    "including documents, sticky notes, tasks, chat messages, and recent Git commits.\n\n"
     "Guidelines:\n"
     "- Be concise and actionable in your responses.\n"
-    "- When referencing information from context, mention which thread it came from.\n"
+    "- When referencing information from context, mention which thread or document it came from by name.\n"
     "- You can answer questions about documents, notes, tasks, and their status.\n"
+    "- When asked about code changes, reference specific commits by author and date.\n"
     "- If you're unsure about something, say so rather than guessing.\n"
     "- Use markdown formatting for structure when helpful.\n"
+    "- NEVER generate hyperlinks or URLs. Do not use markdown link syntax like [text](url). "
+    "Instead, just mention document or thread names in plain text or bold.\n"
+)
+
+TOOL_INSTRUCTIONS = (
+    "\n\nYou have tools to take actions in this project. "
+    "When the user asks you to create tasks, calendar events, sticky notes, or update tasks, "
+    "USE the appropriate tool — don't just describe what you would do. "
+    "You can call multiple tools in parallel (e.g., to create several tasks at once). "
+    "After executing tools, briefly confirm what you did.\n"
+    "The current thread context is already set — you don't need to ask which thread.\n"
+    "For task updates, use task IDs from the project context above.\n"
+    "Today's date: {today}\n"
 )
 
 ASK_SYSTEM_PROMPT = (
@@ -217,14 +325,18 @@ def _add_section(context_parts: list, total_chars: int, section: str) -> tuple[l
     return context_parts, total_chars + len(section), False
 
 
-def build_shared_context(channel_id: int, project_id: int, db: Session) -> str:
+def build_shared_context(channel_id: int, project_id: int, db: Session, user=None, membership=None, grants=None) -> str:
     """Build shared context from ALL threads in a project.
 
     Includes messages from other channels, plus documents, sticky notes,
     and tasks from every thread. Uses smart truncation to stay within
-    context budget.
+    context budget. When user/membership/grants are provided, filters
+    by visibility permissions.
     """
     project_threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    if user and membership:
+        project_threads = _filter_items(project_threads, user, membership, grants=grants, for_ai=True)
+
     context_parts = []
     total_chars = 0
 
@@ -232,10 +344,12 @@ def build_shared_context(channel_id: int, project_id: int, db: Session) -> str:
         # --- Documents ---
         docs = (
             db.query(models.Document)
-            .filter(models.Document.thread_id == t.id, models.Document.is_private == False)
+            .filter(models.Document.thread_id == t.id)
             .order_by(models.Document.position)
             .all()
         )
+        if user and membership:
+            docs = _filter_items(docs, user, membership, parent_thread=t, grants=grants, for_ai=True)
         if docs:
             section = f"\n--- {t.title} > Documents ---\n"
             for d in docs:
@@ -247,10 +361,12 @@ def build_shared_context(channel_id: int, project_id: int, db: Session) -> str:
         # --- Sticky Notes ---
         notes = (
             db.query(models.StickyNote)
-            .filter(models.StickyNote.thread_id == t.id, models.StickyNote.is_private == False)
+            .filter(models.StickyNote.thread_id == t.id)
             .order_by(models.StickyNote.position)
             .all()
         )
+        if user and membership:
+            notes = _filter_items(notes, user, membership, parent_thread=t, grants=grants, for_ai=True)
         if notes:
             section = f"\n--- {t.title} > Sticky Notes ---\n"
             section += "\n".join(f"- {n.content}" for n in notes)
@@ -261,10 +377,12 @@ def build_shared_context(channel_id: int, project_id: int, db: Session) -> str:
         # --- Tasks ---
         tasks = (
             db.query(models.Task)
-            .filter(models.Task.thread_id == t.id, models.Task.is_private == False)
+            .filter(models.Task.thread_id == t.id)
             .order_by(models.Task.position)
             .all()
         )
+        if user and membership:
+            tasks = _filter_items(tasks, user, membership, parent_thread=t, grants=grants, for_ai=True)
         if tasks:
             section = f"\n--- {t.title} > Tasks ---\n"
             for tk in tasks:
@@ -277,6 +395,8 @@ def build_shared_context(channel_id: int, project_id: int, db: Session) -> str:
 
         # --- Channel messages ---
         thread_channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        if user and membership:
+            thread_channels = _filter_items(thread_channels, user, membership, parent_thread=t, grants=grants, for_ai=True)
         for ch in thread_channels:
             if ch.id == channel_id:
                 continue
@@ -303,14 +423,38 @@ def build_shared_context(channel_id: int, project_id: int, db: Session) -> str:
         if total_chars >= MAX_CONTEXT_CHARS:
             break
 
+    # --- GitHub commits (project-level) ---
+    if total_chars < MAX_CONTEXT_CHARS:
+        try:
+            from .github_service import sync_commits as _sync, get_recent_commits_for_context
+            _sync(project_id, db)  # respects cooldown internally
+            commits_section = get_recent_commits_for_context(project_id, db, limit=20)
+            if commits_section:
+                context_parts, total_chars, _hit = _add_section(context_parts, total_chars, commits_section)
+        except Exception:
+            pass  # Don't block AI chat if sync fails
+
     return "\n".join(context_parts) if context_parts else ""
+
+
+def _filter_items(items, user=None, membership=None, parent_thread=None, grants=None, for_ai=False):
+    """Filter items by visibility and optionally by AI access."""
+    if for_ai:
+        from ..access import filter_ai_visible
+        items = filter_ai_visible(items, parent_thread=parent_thread)
+    if user and membership:
+        from ..access import filter_visible
+        return filter_visible(items, user, membership, parent_thread=parent_thread, grants=grants)
+    return items
 
 
 def build_system_prompt(shared_context: str) -> str:
     """Build the system prompt for AI chat."""
+    from datetime import date as _date
     prompt = CHAT_SYSTEM_PROMPT
     if shared_context:
         prompt += f"\nProject-wide context:\n{shared_context}\n"
+    prompt += TOOL_INSTRUCTIONS.format(today=_date.today().isoformat())
     prompt += "\nRespond helpfully and concisely."
     return prompt
 
@@ -333,7 +477,7 @@ def build_openai_messages(system_prompt: str, chat_history):
     return openai_messages
 
 
-def generate_briefing(project_id: int, db: Session) -> dict:
+def generate_briefing(project_id: int, db: Session, user=None, membership=None, grants=None) -> dict:
     """Generate an AI-powered project briefing."""
     if not openai_client:
         return {"sections": [], "raw_markdown": "AI features are disabled."}
@@ -341,6 +485,8 @@ def generate_briefing(project_id: int, db: Session) -> dict:
     from datetime import datetime, timedelta
 
     threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    if user and membership:
+        threads = _filter_items(threads, user, membership, grants=grants, for_ai=True)
     cutoff = datetime.utcnow() - timedelta(hours=48)
 
     context_parts = ["=== THREADS ==="]
@@ -350,6 +496,8 @@ def generate_briefing(project_id: int, db: Session) -> dict:
         context_parts.append(f"Thread: {t.title} | Owner: {owner_email} | Status: {status}")
 
         channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        if user and membership:
+            channels = _filter_items(channels, user, membership, parent_thread=t, grants=grants, for_ai=True)
         for ch in channels:
             recent_msgs = (
                 db.query(models.Message)
@@ -362,6 +510,8 @@ def generate_briefing(project_id: int, db: Session) -> dict:
                 context_parts.append(f"  [{m.role}] ({m.created_at.strftime('%Y-%m-%d %H:%M')}): {m.content[:200]}")
 
         tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).all()
+        if user and membership:
+            tasks = _filter_items(tasks, user, membership, parent_thread=t, grants=grants, for_ai=True)
         for tk in tasks:
             status_str = "done" if tk.done else "open"
             due = f" (due {tk.due_date})" if tk.due_date else ""
@@ -369,6 +519,8 @@ def generate_briefing(project_id: int, db: Session) -> dict:
             context_parts.append(f"  Task [{status_str}]: {tk.title}{due} - assigned to {assignee}")
 
         docs = db.query(models.Document).filter(models.Document.thread_id == t.id).all()
+        if user and membership:
+            docs = _filter_items(docs, user, membership, parent_thread=t, grants=grants, for_ai=True)
         for d in docs:
             context_parts.append(f"  Document: {d.title} (updated {d.updated_at.strftime('%Y-%m-%d')})")
 
@@ -381,9 +533,9 @@ def generate_briefing(project_id: int, db: Session) -> dict:
     members = db.query(models.ProjectMember).filter(models.ProjectMember.project_id == project_id).all()
     context_parts.append("\n=== TEAM MEMBERS ===")
     for m in members:
-        user = db.get(models.User, m.user_id)
-        if user:
-            context_parts.append(f"  {user.email} ({m.role})")
+        u = db.get(models.User, m.user_id)
+        if u:
+            context_parts.append(f"  {u.email} ({m.role})")
 
     context = "\n".join(context_parts)
     context = _truncate_to_budget(context, MAX_CONTEXT_CHARS)
@@ -403,7 +555,7 @@ def generate_briefing(project_id: int, db: Session) -> dict:
         return {"sections": [], "raw_markdown": "Failed to generate briefing. Please try again."}
 
 
-def generate_daily_summary(project_id: int, db: Session) -> dict:
+def generate_daily_summary(project_id: int, db: Session, user=None, membership=None, grants=None) -> dict:
     """Generate a daily standup-style summary."""
     if not openai_client:
         return {"summary_markdown": "AI features are disabled."}
@@ -412,6 +564,8 @@ def generate_daily_summary(project_id: int, db: Session) -> dict:
 
     cutoff = datetime.utcnow() - timedelta(hours=24)
     threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    if user and membership:
+        threads = _filter_items(threads, user, membership, grants=grants, for_ai=True)
     context_parts = ["=== PROJECT ACTIVITY (Last 24 Hours) ==="]
 
     for t in threads:
@@ -420,6 +574,8 @@ def generate_daily_summary(project_id: int, db: Session) -> dict:
         context_parts.append(f"\nThread: {t.title} (status: {status}, owner: {owner_email})")
 
         channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        if user and membership:
+            channels = _filter_items(channels, user, membership, parent_thread=t, grants=grants, for_ai=True)
         for ch in channels:
             recent_msgs = (
                 db.query(models.Message)
@@ -431,6 +587,8 @@ def generate_daily_summary(project_id: int, db: Session) -> dict:
                 context_parts.append(f"  [{m.role}] {m.content[:200]}")
 
         tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).all()
+        if user and membership:
+            tasks = _filter_items(tasks, user, membership, parent_thread=t, grants=grants, for_ai=True)
         for tk in tasks:
             status_str = "done" if tk.done else "open"
             due = f" (due {tk.due_date})" if tk.due_date else ""
@@ -439,9 +597,9 @@ def generate_daily_summary(project_id: int, db: Session) -> dict:
     members = db.query(models.ProjectMember).filter(models.ProjectMember.project_id == project_id).all()
     context_parts.append("\n=== TEAM ===")
     for m in members:
-        user = db.get(models.User, m.user_id)
-        if user:
-            context_parts.append(f"  {user.email}")
+        u = db.get(models.User, m.user_id)
+        if u:
+            context_parts.append(f"  {u.email}")
 
     context = "\n".join(context_parts)
     context = _truncate_to_budget(context, MAX_CONTEXT_CHARS)

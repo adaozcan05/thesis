@@ -3,7 +3,7 @@ import { api } from "../api";
 import { useToast } from "./Toast";
 import SearchBar from "./SearchBar";
 import ReactMarkdown from "react-markdown";
-import PrivacyToggle from "./PrivacyToggle";
+import PermissionControl from "./PermissionControl";
 import { SkeletonBoard } from "./ui/Skeleton";
 import EmptyState from "./ui/EmptyState";
 
@@ -292,20 +292,20 @@ export default function ProjectBoard({
               {thread.chats?.map((ch) => (
                 <div
                   key={`ch-${ch.id}`}
-                  className={`board-card card-chat ${ch.is_private ? "card-private" : ""}`}
+                  className={`board-card card-chat ${ch.visibility !== "all" ? "card-private" : ""}`}
                   onClick={() => onOpenChat(ch.id, thread.id, ch.name)}
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: "chat", id: ch.id, threadId: thread.id })}
                   onDragEnd={handleDragEnd}
                 >
                   <div className="card-type-badge badge-chat">
-                    {ch.is_private && <span className="private-icon">{"\uD83D\uDD12"}</span>}
+                    <PermissionControl itemId={ch.id} itemType="chat" visibility={ch.visibility} editPermission={ch.edit_permission} compact />
                     {ch.type === "ai_chat" ? "AI Chat" : "Note"}
                   </div>
                   <div className="card-title">{ch.name}</div>
                   <div className="card-meta">{ch.message_count} messages</div>
-                  {canEdit && ch.created_by_id === currentUserId && (
-                    <PrivacyToggle itemId={ch.id} itemType="chat" isPrivate={ch.is_private} onToggled={() => loadBoard()} />
+                  {canEdit && (
+                    <PermissionControl itemId={ch.id} itemType="chat" visibility={ch.visibility} editPermission={ch.edit_permission} onChanged={() => loadBoard()} />
                   )}
                   {canEdit && <button className="card-delete" onClick={(e) => handleDeleteChat(e, ch.id)}>&times;</button>}
                 </div>
@@ -314,16 +314,16 @@ export default function ProjectBoard({
               {thread.documents?.map((doc) => (
                 <div
                   key={`doc-${doc.id}`}
-                  className={`board-card card-document ${doc.is_private ? "card-private" : ""}`}
+                  className={`board-card card-document ${doc.visibility !== "all" ? "card-private" : ""}`}
                   onClick={() => onOpenDocument(doc.id, thread.id)}
                 >
                   <div className="card-type-badge badge-doc">
-                    {doc.is_private && <span className="private-icon">{"\uD83D\uDD12"}</span>}
+                    <PermissionControl itemId={doc.id} itemType="document" visibility={doc.visibility} editPermission={doc.edit_permission} compact />
                     Document
                   </div>
                   <div className="card-title">{doc.title}</div>
-                  {canEdit && doc.created_by_id === currentUserId && (
-                    <PrivacyToggle itemId={doc.id} itemType="document" isPrivate={doc.is_private} onToggled={() => loadBoard()} />
+                  {canEdit && (
+                    <PermissionControl itemId={doc.id} itemType="document" visibility={doc.visibility} editPermission={doc.edit_permission} onChanged={() => loadBoard()} />
                   )}
                   {canEdit && <button className="card-delete" onClick={(e) => handleDeleteDocument(e, doc.id)}>&times;</button>}
                 </div>
@@ -332,13 +332,13 @@ export default function ProjectBoard({
               {thread.sticky_notes?.map((note) => (
                 <div
                   key={`sn-${note.id}`}
-                  className={`board-card card-sticky card-sticky-${note.color} ${note.is_private ? "card-private" : ""}`}
+                  className={`board-card card-sticky card-sticky-${note.color} ${note.visibility !== "all" ? "card-private" : ""}`}
                   onClick={() => startEditNote(note)}
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: "sticky", id: note.id, threadId: thread.id, content: note.content, color: note.color })}
                   onDragEnd={handleDragEnd}
                 >
-                  {note.is_private && <span className="private-icon card-private-badge">{"\uD83D\uDD12"}</span>}
+                  {note.visibility !== "all" && <span className="private-icon card-private-badge"><PermissionControl itemId={note.id} itemType="sticky" visibility={note.visibility} editPermission={note.edit_permission} compact /></span>}
                   {editingNote === note.id ? (
                     <textarea
                       className="sticky-edit"
@@ -355,8 +355,8 @@ export default function ProjectBoard({
                   ) : (
                     <div className="sticky-content">{note.content}</div>
                   )}
-                  {canEdit && note.created_by_id === currentUserId && (
-                    <PrivacyToggle itemId={note.id} itemType="sticky" isPrivate={note.is_private} onToggled={() => loadBoard()} />
+                  {canEdit && (
+                    <PermissionControl itemId={note.id} itemType="sticky" visibility={note.visibility} editPermission={note.edit_permission} onChanged={() => loadBoard()} />
                   )}
                   {canEdit && <button className="card-delete" onClick={(e) => handleDeleteStickyNote(e, note.id)}>&times;</button>}
                 </div>
@@ -365,7 +365,7 @@ export default function ProjectBoard({
               {thread.tasks?.map((task) => (
                 <div
                   key={`task-${task.id}`}
-                  className={`board-card card-task ${task.done ? "task-done" : ""} ${task.is_private ? "card-private" : ""}`}
+                  className={`board-card card-task ${task.done ? "task-done" : ""} ${task.visibility !== "all" ? "card-private" : ""}`}
                   draggable
                   onDragStart={(e) => handleDragStart(e, { type: "task", id: task.id, threadId: thread.id, title: task.title })}
                   onDragEnd={handleDragEnd}
@@ -417,7 +417,7 @@ export default function ProjectBoard({
                     </div>
                   )}
                   {canEdit && task.created_by_id === currentUserId && (
-                    <PrivacyToggle itemId={task.id} itemType="task" isPrivate={task.is_private} onToggled={() => loadBoard()} />
+                    <PermissionControl itemId={task.id} itemType="task" visibility={task.visibility} editPermission={task.edit_permission} onChanged={() => loadBoard()} />
                   )}
                   {canEdit && <button className="card-delete" onClick={(e) => handleDeleteTask(e, task.id)}>&times;</button>}
                 </div>

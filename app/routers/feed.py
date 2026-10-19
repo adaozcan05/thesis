@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, get_db
 from ..dependencies import _require_role, _get_project_for_thread, ROLE_LEVELS
+from ..access import filter_visible, filter_ai_visible, load_user_grants
 from ..services.ai_service import openai_client
 from .. import models, schemas
 
@@ -44,7 +45,7 @@ def get_feed(
     db: Session = Depends(get_db),
 ):
     project, membership = _require_role(project_id, current_user, db, "viewer")
-    is_privileged = ROLE_LEVELS.get(membership.role, 0) >= ROLE_LEVELS["admin"]
+    grants = load_user_grants(db, current_user.id)
 
     # Get last_seen (do NOT touch here — client calls POST /seen after rendering)
     ls_row = (
@@ -57,7 +58,8 @@ def get_feed(
     )
     last_seen = ls_row.last_seen_at if ls_row else (datetime.utcnow() - timedelta(days=7))
 
-    threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    all_threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    threads = filter_visible(all_threads, current_user, membership, grants=grants)
     today = date.today()
 
     needs_attention = []
@@ -106,7 +108,7 @@ def get_feed(
 
         # --- Tasks for this thread (permission-aware) ---
         all_tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).all()
-        tasks = [tk for tk in all_tasks if not tk.is_private or tk.created_by_id == current_user.id or is_privileged]
+        tasks = filter_visible(all_tasks, current_user, membership, parent_thread=t, grants=grants)
 
         total_tasks = len(tasks)
         open_tasks = sum(1 for tk in tasks if not tk.done)
@@ -131,10 +133,8 @@ def get_feed(
 
         # --- Channels for this thread (used by drift detection + recent changes) ---
         channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
-        visible_channel_ids = [
-            ch.id for ch in channels
-            if not ch.is_private or ch.created_by_id == current_user.id or is_privileged
-        ]
+        visible_channels = filter_visible(channels, current_user, membership, parent_thread=t, grants=grants)
+        visible_channel_ids = [ch.id for ch in visible_channels]
 
         # --- INCOMPLETE STRUCTURE: drift prevention (active threads only) ---
         if t.status == "active":
@@ -350,9 +350,10 @@ def _ai_json_call(prompt: str, context: str, fallback: dict) -> dict:
             return fallback
 
 
-def _build_project_context(project_id: int, db: Session, current_user: models.User, is_privileged: bool) -> str:
+def _build_project_context(project_id: int, db: Session, current_user: models.User, membership: models.ProjectMember, grants: set) -> str:
     """Build permissioned project context for AI."""
-    threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    all_threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    threads = filter_ai_visible(filter_visible(all_threads, current_user, membership, grants=grants))
     cutoff = datetime.utcnow() - timedelta(hours=48)
     parts = []
 
@@ -364,9 +365,11 @@ def _build_project_context(project_id: int, db: Session, current_user: models.Us
         parts.append(f"Thread: {t.title} | Owner: {owner_email} | Status: {status}{plan_str}")
 
         channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
-        for ch in channels:
-            if ch.is_private and ch.created_by_id != current_user.id and not is_privileged:
-                continue
+        visible_channels = filter_ai_visible(
+            filter_visible(channels, current_user, membership, parent_thread=t, grants=grants),
+            parent_thread=t,
+        )
+        for ch in visible_channels:
             recent_msgs = (
                 db.query(models.Message)
                 .filter(models.Message.channel_id == ch.id, models.Message.created_at >= cutoff)
@@ -377,19 +380,23 @@ def _build_project_context(project_id: int, db: Session, current_user: models.Us
             for m in reversed(recent_msgs):
                 parts.append(f"  [{m.role}] ({m.created_at.strftime('%H:%M')}): {m.content[:200]}")
 
-        tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).all()
-        for tk in tasks:
-            if tk.is_private and tk.created_by_id != current_user.id and not is_privileged:
-                continue
+        all_tasks = db.query(models.Task).filter(models.Task.thread_id == t.id).all()
+        visible_tasks = filter_ai_visible(
+            filter_visible(all_tasks, current_user, membership, parent_thread=t, grants=grants),
+            parent_thread=t,
+        )
+        for tk in visible_tasks:
             done_str = "done" if tk.done else "open"
             due = f" (due {tk.due_date})" if tk.due_date else ""
             assignee = tk.assignee.email if tk.assignee else "unassigned"
             parts.append(f"  Task [{done_str}]: {tk.title}{due} → {assignee}")
 
-        docs = db.query(models.Document).filter(models.Document.thread_id == t.id).all()
-        for d in docs:
-            if d.is_private and d.created_by_id != current_user.id and not is_privileged:
-                continue
+        all_docs = db.query(models.Document).filter(models.Document.thread_id == t.id).all()
+        visible_docs = filter_ai_visible(
+            filter_visible(all_docs, current_user, membership, parent_thread=t, grants=grants),
+            parent_thread=t,
+        )
+        for d in visible_docs:
             parts.append(f"  Doc: {d.title}")
 
     insights = db.query(models.Insight).filter(models.Insight.project_id == project_id).all()
@@ -411,9 +418,9 @@ def generate_project_snapshot(
     if not openai_client:
         raise HTTPException(status_code=503, detail="AI features are disabled")
     project, membership = _require_role(project_id, current_user, db, "viewer")
-    is_privileged = ROLE_LEVELS.get(membership.role, 0) >= ROLE_LEVELS["admin"]
+    grants = load_user_grants(db, current_user.id)
 
-    context = _build_project_context(project_id, db, current_user, is_privileged)
+    context = _build_project_context(project_id, db, current_user, membership, grants)
 
     # Load previous snapshot for comparison
     prev = (
@@ -505,9 +512,9 @@ def what_should_i_do(
     if not openai_client:
         raise HTTPException(status_code=503, detail="AI features are disabled")
     project, membership = _require_role(project_id, current_user, db, "viewer")
-    is_privileged = ROLE_LEVELS.get(membership.role, 0) >= ROLE_LEVELS["admin"]
+    grants = load_user_grants(db, current_user.id)
 
-    context = _build_project_context(project_id, db, current_user, is_privileged)
+    context = _build_project_context(project_id, db, current_user, membership, grants)
     user_context = f"Current user: {current_user.email}\n\n{context}"
 
     prompt = (
@@ -563,7 +570,7 @@ def generate_thread_snapshot(
     if not openai_client:
         raise HTTPException(status_code=503, detail="AI features are disabled")
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "viewer")
-    is_privileged = ROLE_LEVELS.get(membership.role, 0) >= ROLE_LEVELS["admin"]
+    grants = load_user_grants(db, current_user.id)
 
     parts = []
     owner_email = thread.owner.email if thread.owner else "unassigned"
@@ -573,9 +580,11 @@ def generate_thread_snapshot(
         parts.append(f"Plan: {plan}")
 
     channels = db.query(models.Channel).filter(models.Channel.thread_id == thread_id).all()
-    for ch in channels:
-        if ch.is_private and ch.created_by_id != current_user.id and not is_privileged:
-            continue
+    visible_channels = filter_ai_visible(
+        filter_visible(channels, current_user, membership, parent_thread=thread, grants=grants),
+        parent_thread=thread,
+    )
+    for ch in visible_channels:
         msgs = (
             db.query(models.Message)
             .filter(models.Message.channel_id == ch.id)
@@ -588,24 +597,36 @@ def generate_thread_snapshot(
             for m in reversed(msgs):
                 parts.append(f"  [{m.role}]: {m.content[:200]}")
 
-    tasks = db.query(models.Task).filter(models.Task.thread_id == thread_id).all()
-    for tk in tasks:
-        if tk.is_private and tk.created_by_id != current_user.id and not is_privileged:
-            continue
+    visible_tasks = filter_ai_visible(
+        filter_visible(
+            db.query(models.Task).filter(models.Task.thread_id == thread_id).all(),
+            current_user, membership, parent_thread=thread, grants=grants,
+        ),
+        parent_thread=thread,
+    )
+    for tk in visible_tasks:
         done_str = "done" if tk.done else "open"
         due = f" (due {tk.due_date})" if tk.due_date else ""
         parts.append(f"Task [{done_str}]: {tk.title}{due}")
 
-    docs = db.query(models.Document).filter(models.Document.thread_id == thread_id).all()
-    for d in docs:
-        if d.is_private and d.created_by_id != current_user.id and not is_privileged:
-            continue
+    visible_docs = filter_ai_visible(
+        filter_visible(
+            db.query(models.Document).filter(models.Document.thread_id == thread_id).all(),
+            current_user, membership, parent_thread=thread, grants=grants,
+        ),
+        parent_thread=thread,
+    )
+    for d in visible_docs:
         parts.append(f"Doc: {d.title} — {d.content[:200]}")
 
-    notes = db.query(models.StickyNote).filter(models.StickyNote.thread_id == thread_id).all()
-    for n in notes:
-        if n.is_private and n.created_by_id != current_user.id and not is_privileged:
-            continue
+    visible_notes = filter_ai_visible(
+        filter_visible(
+            db.query(models.StickyNote).filter(models.StickyNote.thread_id == thread_id).all(),
+            current_user, membership, parent_thread=thread, grants=grants,
+        ),
+        parent_thread=thread,
+    )
+    for n in visible_notes:
         parts.append(f"Note: {n.content[:200]}")
 
     context = "\n".join(parts)

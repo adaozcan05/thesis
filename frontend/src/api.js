@@ -1,4 +1,4 @@
-const BASE = "http://localhost:8000";
+export const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 let _token = localStorage.getItem("token");
 let _onAuthError = null;
@@ -93,10 +93,10 @@ export const api = {
 
   // Threads
   listThreads: (projectId) => request(`/projects/${projectId}/threads`),
-  createThread: (projectId, title) =>
+  createThread: (projectId, title, { visibility, editPermission } = {}) =>
     request(`/projects/${projectId}/threads`, {
       method: "POST",
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({ title, visibility: visibility || undefined, edit_permission: editPermission || undefined }),
     }),
   renameThread: (id, title) =>
     request(`/threads/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
@@ -133,7 +133,7 @@ export const api = {
   deleteMessage: (id) =>
     request(`/messages/${id}`, { method: "DELETE" }),
   getMessageContext: (id) => request(`/messages/${id}/context`),
-  streamMessage: async (channelId, content, onChunk, { signal } = {}) => {
+  streamMessage: async (channelId, content, onChunk, { signal, onToolStart, onToolResult, onToolError } = {}) => {
     const headers = { "Content-Type": "application/json" };
     if (_token) headers["Authorization"] = `Bearer ${_token}`;
     const res = await fetch(`${BASE}/channels/${channelId}/messages/stream`, {
@@ -155,7 +155,7 @@ export const api = {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    let result = { userMsg: null, aiMsg: null };
+    let result = { userMsg: null, aiMsg: null, toolResults: [] };
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -168,6 +168,12 @@ export const api = {
         if (data.type === "user_msg") result.userMsg = data.message;
         else if (data.type === "chunk") onChunk(data.content);
         else if (data.type === "ai_msg") result.aiMsg = data.message;
+        else if (data.type === "tool_start") onToolStart?.(data.tools);
+        else if (data.type === "tool_result") {
+          onToolResult?.(data);
+          result.toolResults.push(data);
+        }
+        else if (data.type === "tool_error") onToolError?.(data.error);
       }
     }
     return result;
@@ -257,15 +263,29 @@ export const api = {
   // User search
   searchUsers: (q) => request(`/users/search?q=${encodeURIComponent(q)}`),
 
-  // Privacy
-  toggleChannelPrivacy: (id, isPrivate) =>
-    request(`/channels/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
-  toggleDocumentPrivacy: (id, isPrivate) =>
-    request(`/documents/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
-  toggleStickyNotePrivacy: (id, isPrivate) =>
-    request(`/sticky-notes/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
-  toggleTaskPrivacy: (id, isPrivate) =>
-    request(`/tasks/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
+  // Permissions
+  setItemPermissions: (itemType, id, visibility, editPermission) =>
+    request(`/${itemType}/${id}/permissions`, {
+      method: "PATCH",
+      body: JSON.stringify({ visibility, edit_permission: editPermission || undefined }),
+    }),
+  listItemAccess: (itemType, id) =>
+    request(`/${itemType}/${id}/access`),
+  grantItemAccess: (itemType, id, userId, permission = "view") =>
+    request(`/${itemType}/${id}/access`, {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId, permission }),
+    }),
+  revokeItemAccess: (itemType, id, userId) =>
+    request(`/${itemType}/${id}/access`, {
+      method: "DELETE",
+      body: JSON.stringify({ user_id: userId }),
+    }),
+  setAiAccess: (itemType, id, aiAccess) =>
+    request(`/${itemType}/${id}/ai-access`, {
+      method: "PATCH",
+      body: JSON.stringify({ ai_access: aiAccess }),
+    }),
 
   // Invites
   createInvite: (projectId, email, role = "editor") =>
@@ -369,4 +389,51 @@ export const api = {
     request(`/projects/${projectId}/ai/what-should-i-do`, { method: "POST" }),
   getThreadSnapshot: (threadId) =>
     request(`/threads/${threadId}/ai/snapshot`, { method: "POST" }),
+
+  // Calendar
+  getProjectCalendar: (projectId, month) =>
+    request(`/projects/${projectId}/calendar?month=${month}`),
+  getPersonalEvents: (month) =>
+    request(`/calendar/personal?month=${month}`),
+  createProjectEvent: (projectId, data) =>
+    request(`/projects/${projectId}/calendar/events`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  updateProjectEvent: (projectId, eventId, data) =>
+    request(`/projects/${projectId}/calendar/events/${eventId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  deleteProjectEvent: (projectId, eventId) =>
+    request(`/projects/${projectId}/calendar/events/${eventId}`, {
+      method: "DELETE",
+    }),
+  createPersonalEvent: (data) =>
+    request(`/calendar/personal`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  updatePersonalEvent: (eventId, data) =>
+    request(`/calendar/personal/${eventId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  deletePersonalEvent: (eventId) =>
+    request(`/calendar/personal/${eventId}`, { method: "DELETE" }),
+
+  // GitHub Integration
+  getGitHubConnection: (projectId) =>
+    request(`/projects/${projectId}/github`),
+  connectGitHub: (projectId, repoOwner, repoName, accessToken) =>
+    request(`/projects/${projectId}/github`, {
+      method: "POST",
+      body: JSON.stringify({ repo_owner: repoOwner, repo_name: repoName, access_token: accessToken }),
+    }),
+  disconnectGitHub: (projectId) =>
+    request(`/projects/${projectId}/github`, { method: "DELETE" }),
+  syncGitHub: (projectId) =>
+    request(`/projects/${projectId}/github/sync`, { method: "POST" }),
+  listGitHubCommits: (projectId, limit = 20) =>
+    request(`/projects/${projectId}/github/commits?limit=${limit}`),
 };

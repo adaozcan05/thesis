@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { api } from "../api";
+import { api, BASE as API_BASE } from "../api";
 
-const API_BASE = "http://localhost:8000";
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">

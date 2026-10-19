@@ -41,6 +41,8 @@ class ProjectCreate(BaseModel):
 class ThreadCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str = Field(..., min_length=1, max_length=200)
+    visibility: Literal["all", "editors", "admins", "private"] | None = None
+    edit_permission: Literal["editors", "admins", "owner_only"] | None = None
 
 class ChannelCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -89,6 +91,8 @@ class ThreadUpdate(BaseModel):
     plan_summary: str | None = Field(None, max_length=500)
     next_step: str | None = Field(None, max_length=500)
     blocker_reason: str | None = Field(None, max_length=500)
+    visibility: Literal["all", "editors", "admins", "private"] | None = None
+    edit_permission: Literal["editors", "admins", "owner_only"] | None = None
 
 class ChannelRename(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -113,6 +117,33 @@ class TransferOwnershipRequest(BaseModel):
 class PrivacyToggleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     is_private: bool
+
+class VisibilityUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    visibility: Literal["all", "editors", "admins", "private"]
+    edit_permission: Literal["editors", "admins", "owner_only"] | None = None
+
+class ItemAccessGrant(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    user_id: int
+    permission: Literal["view", "edit"] = "view"
+
+class ItemAccessRevoke(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    user_id: int
+
+class ItemAccessOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    email: str | None = None
+    display_name: str | None = None
+    permission: str
+    created_at: datetime
+
+class AiAccessUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    ai_access: bool
 
 
 # --- Invite Schemas ---
@@ -181,6 +212,9 @@ class ThreadOut(BaseModel):
     plan_summary: str | None = None
     next_step: str | None = None
     blocker_reason: str | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
 
 class ThreadDetailOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -194,6 +228,9 @@ class ThreadDetailOut(BaseModel):
     plan_summary: str | None = None
     next_step: str | None = None
     blocker_reason: str | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
 
 class ChannelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -203,6 +240,9 @@ class ChannelOut(BaseModel):
     type: str
     is_private: bool = False
     created_by_id: int | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
     created_at: datetime
 
 class ChannelDetailOut(BaseModel):
@@ -213,6 +253,9 @@ class ChannelDetailOut(BaseModel):
     type: str
     is_private: bool = False
     created_by_id: int | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
     message_count: int = 0
     last_message: str | None = None
 
@@ -282,8 +325,15 @@ class MemberOut(BaseModel):
     id: int
     user_id: int
     email: str
+    display_name: str | None = None
     role: str
     joined_at: datetime
+
+class EventAssigneeOut(BaseModel):
+    user_id: int
+    email: str
+    display_name: str | None = None
+    role: str
 
 
 # --- Board Card Schemas ---
@@ -307,6 +357,9 @@ class StickyNoteOut(BaseModel):
     position: int
     is_private: bool = False
     created_by_id: int | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
     created_at: datetime
 
 class TaskCreate(BaseModel):
@@ -334,6 +387,9 @@ class TaskOut(BaseModel):
     position: int
     is_private: bool = False
     created_by_id: int | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
     created_at: datetime
 
 class DocumentCreate(BaseModel):
@@ -354,6 +410,9 @@ class DocumentOut(BaseModel):
     position: int
     is_private: bool = False
     created_by_id: int | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
     created_at: datetime
     updated_at: datetime
 
@@ -366,6 +425,9 @@ class BoardThreadOut(BaseModel):
     plan_summary: str | None = None
     next_step: str | None = None
     blocker_reason: str | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_activity: datetime | None = None
@@ -484,3 +546,127 @@ class ThreadSnapshotResponse(BaseModel):
     id: int
     content: dict
     created_at: datetime
+
+
+# --- Calendar Schemas ---
+
+class CalendarEventCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(..., min_length=1, max_length=300)
+    description: str | None = Field(None, max_length=2000)
+    event_type: Literal["milestone", "meeting", "deadline", "custom"] = "milestone"
+    event_date: date
+    start_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    end_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    color: str | None = Field(None, max_length=20)
+    assignee_ids: list[int] = []
+
+class CalendarEventUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(None, min_length=1, max_length=300)
+    description: str | None = Field(None, max_length=2000)
+    event_type: Literal["milestone", "meeting", "deadline", "custom"] | None = None
+    event_date: date | None = None
+    start_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    end_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    color: str | None = Field(None, max_length=20)
+    assignee_ids: list[int] | None = None
+
+class CalendarEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    project_id: int
+    title: str
+    description: str | None = None
+    event_type: str
+    event_date: date
+    start_time: str | None = None
+    end_time: str | None = None
+    color: str | None = None
+    created_by_id: int | None = None
+    created_at: datetime
+    assignees: list[EventAssigneeOut] = []
+
+class PersonalEventCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(..., min_length=1, max_length=300)
+    description: str | None = Field(None, max_length=2000)
+    event_date: date
+    start_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    end_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    color: str | None = Field(None, max_length=20)
+
+class PersonalEventUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(None, min_length=1, max_length=300)
+    description: str | None = Field(None, max_length=2000)
+    event_date: date | None = None
+    start_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    end_time: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
+    color: str | None = Field(None, max_length=20)
+
+class PersonalEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    title: str
+    description: str | None = None
+    event_date: date
+    start_time: str | None = None
+    end_time: str | None = None
+    color: str | None = None
+    created_at: datetime
+
+class CalendarItem(BaseModel):
+    source: Literal["task", "project_event", "personal_event"]
+    id: int
+    title: str
+    event_date: date
+    event_type: str | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    color: str | None = None
+    done: bool | None = None
+    thread_id: int | None = None
+    thread_title: str | None = None
+    assignee_email: str | None = None
+    description: str | None = None
+    assignees: list[EventAssigneeOut] = []
+
+class CalendarMonthResponse(BaseModel):
+    tasks: list[CalendarItem] = []
+    project_events: list[CalendarItem] = []
+    personal_events: list[CalendarItem] = []
+
+
+# --- GitHub Integration Schemas ---
+
+class GitHubConnectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    repo_owner: str = Field(..., min_length=1, max_length=100)
+    repo_name: str = Field(..., min_length=1, max_length=100)
+    access_token: str = Field(..., min_length=1, max_length=500)
+
+class GitHubConnectionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    project_id: int
+    repo_owner: str
+    repo_name: str
+    last_synced_at: datetime | None = None
+    created_at: datetime
+
+class GitHubCommitOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    sha: str
+    message: str
+    author_name: str | None = None
+    author_email: str | None = None
+    committed_at: datetime
+    url: str | None = None
+
+class GitHubSyncResult(BaseModel):
+    new_commits: int = 0
+    total_commits: int = 0
+    last_synced_at: datetime
