@@ -100,6 +100,9 @@ export default function Sidebar({
               <button className={`sb-nav-item ${projectTab === "decisions" ? "active" : ""}`} onClick={() => setProjectTab("decisions")} title="Decisions">
                 <Icon name="gavel" />
               </button>
+              <button className={`sb-nav-item ${projectTab === "portfolio" ? "active" : ""}`} onClick={() => setProjectTab("portfolio")} title="Portfolio">
+                <Icon name="account_balance" />
+              </button>
               <button className={`sb-nav-item ${projectTab === "board" ? "active" : ""}`} onClick={() => setProjectTab("board")} title="Board">
                 <Icon name="dashboard" />
               </button>
@@ -181,6 +184,13 @@ export default function Sidebar({
             >
               <Icon name="gavel" />
               <span>Decisions</span>
+            </button>
+            <button
+              className={`sb-nav-item ${projectTab === "portfolio" ? "active" : ""}`}
+              onClick={() => setProjectTab("portfolio")}
+            >
+              <Icon name="account_balance" />
+              <span>Portfolio</span>
             </button>
             <button
               className={`sb-nav-item ${projectTab === "board" ? "active" : ""}`}

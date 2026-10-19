@@ -142,3 +142,30 @@ def get_history(ticker: str, range_: str) -> list[dict]:
         ]
 
     return _cached(("history", ticker, range_), HISTORY_TTL, fetch)
+
+
+def get_daily_closes(ticker: str, start) -> list[tuple]:
+    """Daily (date, close) from `start` to today.
+
+    Uses the split-adjusted but *not* dividend-adjusted close, so stock returns
+    are price returns, comparable with the S&P 500 price index (^GSPC).
+    One long window is fetched and cached per ticker, so requests with
+    different start dates share the cache.
+    """
+    def fetch():
+        try:
+            t = yf.Ticker(ticker)
+            df = t.history(period="6y", interval="1d", auto_adjust=False)
+        except Exception as exc:
+            raise MarketDataError(f"No price history for {ticker}") from exc
+        if df.empty:
+            raise MarketDataError(f"No price history for {ticker}")
+        try:
+            currency = t.fast_info.currency
+        except Exception:
+            currency = None
+        _, scale = _unit_scale(currency)
+        return [(idx.date(), float(close) * scale) for idx, close in df["Close"].items() if close == close]
+
+    rows = _cached(("daily", ticker), HISTORY_TTL, fetch)
+    return [r for r in rows if r[0] >= start]

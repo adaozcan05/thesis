@@ -11,11 +11,14 @@ Override with SEED_EMAIL and SEED_PASSWORD environment variables.
 
 The pitch content is illustrative demo data written for this app, not
 investment research. Figures are labelled as team estimates. Vote prices are
-captured when the seed runs, so "since decision" returns start near zero.
+captured when the seed runs, so "since decision" returns start near zero;
+portfolio positions are backdated so the performance chart has history.
 """
 
 import os
 import sys
+from datetime import date, timedelta
+
 import httpx
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
@@ -121,6 +124,20 @@ def create_notes_channel(h, pitch_id, name, messages):
         client.post(f"/channels/{r.json()['id']}/messages", json={"content": text}, headers=h).raise_for_status()
 
 
+def days_ago(n):
+    return (date.today() - timedelta(days=n)).isoformat()
+
+
+def open_position(h, fund_id, pitch_id, weight, entry_date, exit_date=None):
+    """Record a (backdated) paper position; closing it moves the pitch to 'closed'."""
+    r = client.post(f"/projects/{fund_id}/positions",
+                    json={"thread_id": pitch_id, "weight": weight, "entry_date": entry_date}, headers=h)
+    r.raise_for_status()
+    if exit_date:
+        client.post(f"/positions/{r.json()['id']}/close", json={"exit_date": exit_date}, headers=h).raise_for_status()
+    print(f"      position: {weight}% from {entry_date}" + (f" to {exit_date}" if exit_date else ""))
+
+
 def seed():
     print("\n=== Project Brain demo seed ===\n")
     print("[Auth]")
@@ -180,7 +197,8 @@ def seed():
         (tom, "buy", None),
         (sofia, "pass", "Export controls are underpriced"),
         (james, "buy", "Happy with the bear case floor"),
-    ], h, note="Approved at 5% of the paper portfolio. Review after next earnings.", then_stage="in_portfolio")
+    ], h, note="Approved at 10% of the paper portfolio. Review after next earnings.")
+    open_position(h, fund, asml, 10, days_ago(280))
 
     # --- Voting: memo complete, waiting for the committee ---
     nvda = create_pitch(
@@ -256,11 +274,12 @@ def seed():
     ulvr = create_pitch(
         h, fund, "Unilever", "ULVR.L", "long", stage="researching",
         thesis="- Portfolio simplification and margin recovery under new management.",
-        valuation="- Exited after the target was reached. Post-mortem: the thesis played out faster than expected.",
+        valuation="- Position closed at the June portfolio review. See the Portfolio page for how the call did against the S&P 500.",
     )
     run_vote(ulvr, [
         (h, "buy", None), (priya, "buy", None), (tom, "hold", None), (sofia, "buy", None), (james, "buy", None),
-    ], h, then_stage="closed")
+    ], h)
+    open_position(h, fund, ulvr, 8, days_ago(365), exit_date=days_ago(120))
 
     print(f"\nDone. Log in as {EMAIL} to explore '{FUND_NAME}'.\n")
 

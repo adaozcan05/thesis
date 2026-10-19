@@ -13,7 +13,7 @@ const useProjectStore = create((set, get) => ({
   channelType: null,
   channels: [],
   scrollToMessageId: null,
-  projectTab: "list", // "list" | "watchlist" | "decisions" | "board" | "feed"
+  projectTab: "list", // "list" | "watchlist" | "decisions" | "portfolio" | "board" | "feed"
   focusThread: null, // { threadId, tab? } — triggers list/board focus
   navHistory: [], // stack of { view, projectId, projectName, projectRole, projectTab, channelId, documentId, threadId }
 

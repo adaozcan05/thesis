@@ -696,3 +696,58 @@ class DecisionOut(BaseModel):
     currency: str | None = None
     decided_by_name: str | None = None
     created_at: datetime
+
+
+# --- Portfolio ---
+
+class PositionOpen(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    thread_id: int
+    weight: float = Field(..., gt=0, le=100)
+    entry_date: date | None = None  # defaults to today; can be backdated to record a past call
+
+
+class PositionClose(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    exit_date: date | None = None
+
+
+class PositionOut(BaseModel):
+    id: int
+    thread_id: int | None = None
+    pitch_title: str | None = None
+    ticker: str
+    direction: str
+    weight: float
+    entry_date: date
+    exit_date: date | None = None
+    status: str  # open/closed
+    currency: str | None = None
+    entry_price: float | None = None
+    last_price: float | None = None   # current price, or the exit price for closed positions
+    return_pct: float | None = None   # direction-adjusted
+    benchmark_return_pct: float | None = None
+    excess_pct: float | None = None   # return minus the S&P 500 over the same dates
+
+
+class PerformancePoint(BaseModel):
+    date: date
+    fund: float       # indexed to 100 at inception
+    benchmark: float
+
+
+class PortfolioSummary(BaseModel):
+    inception_date: date | None = None
+    fund_return_pct: float | None = None
+    benchmark_return_pct: float | None = None
+    excess_pct: float | None = None
+    invested_weight: float = 0
+    cash_weight: float = 100
+
+
+class PortfolioOut(BaseModel):
+    benchmark: str
+    summary: PortfolioSummary
+    positions: list[PositionOut] = []
+    series: list[PerformancePoint] = []
+    data_warnings: list[str] = []

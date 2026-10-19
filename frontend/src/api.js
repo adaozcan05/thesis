@@ -427,6 +427,20 @@ export const api = {
   listPitchDecisions: (threadId) => request(`/threads/${threadId}/decisions`),
   listFundDecisions: (projectId) => request(`/projects/${projectId}/decisions`),
 
+  // Portfolio
+  getPortfolio: (projectId) => request(`/projects/${projectId}/portfolio`),
+  openPosition: (projectId, threadId, weight, entryDate) =>
+    request(`/projects/${projectId}/positions`, {
+      method: "POST",
+      body: JSON.stringify({ thread_id: threadId, weight, entry_date: entryDate || undefined }),
+    }),
+  closePosition: (positionId, exitDate) =>
+    request(`/positions/${positionId}/close`, {
+      method: "POST",
+      body: JSON.stringify({ exit_date: exitDate || undefined }),
+    }),
+  deletePosition: (positionId) => request(`/positions/${positionId}`, { method: "DELETE" }),
+
   draftPitch: (threadId) =>
     request(`/threads/${threadId}/pitch/draft`, { method: "POST" }),
 };

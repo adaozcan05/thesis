@@ -52,3 +52,15 @@ export function parseUtc(dateStr) {
 export function formatDate(dateStr) {
   return parseUtc(dateStr).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
+
+// For "YYYY-MM-DD" market dates (no time zone): "Mon, 19 Oct 2026"
+export function formatLongDate(isoDay) {
+  const [y, m, d] = isoDay.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+// For "YYYY-MM-DD" market dates: "19 Oct 2026"
+export function formatDay(isoDay) {
+  const [y, m, d] = isoDay.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}

@@ -331,3 +331,25 @@ class PitchDecision(Base):
 
     thread = relationship("Thread")
     decided_by = relationship("User")
+
+
+class Position(Base):
+    """A paper-portfolio position opened from an approved pitch.
+
+    Weight is the share of the fund's starting capital put into the position.
+    Prices are not stored: returns are computed from market history at the
+    entry and exit dates, so they stay correct after stock splits.
+    """
+    __tablename__ = "positions"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="SET NULL"), nullable=True, index=True)
+    ticker = Column(String(12), nullable=False)
+    direction = Column(String(10), nullable=False, default="long")  # long/short
+    weight = Column(Float, nullable=False)  # % of fund capital, 0-100
+    entry_date = Column(Date, nullable=False)
+    exit_date = Column(Date, nullable=True)
+    opened_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    thread = relationship("Thread")
