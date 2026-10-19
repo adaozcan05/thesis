@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Text, UniqueConstraint, Boolean, JSON
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Text, UniqueConstraint, Boolean, JSON, Index
+from sqlalchemy import true as sa_true
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from .db import Base
@@ -39,11 +40,17 @@ class Thread(Base):
     plan_summary = Column(Text, nullable=True)
     next_step = Column(Text, nullable=True)
     blocker_reason = Column(Text, nullable=True)
+    visibility = Column(String(20), nullable=False, default="all", server_default="all")  # all/editors/admins/private
+    edit_permission = Column(String(20), nullable=False, default="editors", server_default="editors")  # editors/admins/owner_only
+    ai_access = Column(Boolean, nullable=False, default=True, server_default=sa_true())
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     project = relationship("Project", back_populates="threads")
     channels = relationship("Channel", back_populates="thread", cascade="all, delete-orphan")
+    sticky_notes = relationship("StickyNote", back_populates="thread", cascade="all, delete-orphan")
+    tasks = relationship("Task", back_populates="thread", cascade="all, delete-orphan")
+    documents = relationship("Document", back_populates="thread", cascade="all, delete-orphan")
     owner = relationship("User", foreign_keys=[owner_id])
 
 class Channel(Base):
@@ -53,7 +60,10 @@ class Channel(Base):
     name = Column(String(200), nullable=False)
     type = Column(String(20), nullable=False)  # "ai_chat" or "note"
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    is_private = Column(Boolean, nullable=False, default=False)
+    is_private = Column(Boolean, nullable=False, default=False)  # deprecated, use visibility
+    visibility = Column(String(20), nullable=False, default="all", server_default="all")
+    edit_permission = Column(String(20), nullable=False, default="editors", server_default="editors")
+    ai_access = Column(Boolean, nullable=False, default=True, server_default=sa_true())
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     thread = relationship("Thread", back_populates="channels")
@@ -69,6 +79,7 @@ class Message(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     channel = relationship("Channel", back_populates="messages")
+    attachments = relationship("Attachment", back_populates="message", cascade="all, delete-orphan")
 
 class Insight(Base):
     __tablename__ = "insights"
@@ -92,7 +103,7 @@ class Attachment(Base):
     storage_path = Column(String(500), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    message = relationship("Message", backref="attachments")
+    message = relationship("Message", back_populates="attachments")
 
 
 class OAuthAccount(Base):
@@ -159,10 +170,13 @@ class StickyNote(Base):
     color = Column(String(20), nullable=False, default="yellow")
     position = Column(Integer, nullable=False, default=0)
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    is_private = Column(Boolean, nullable=False, default=False)
+    is_private = Column(Boolean, nullable=False, default=False)  # deprecated
+    visibility = Column(String(20), nullable=False, default="all", server_default="all")
+    edit_permission = Column(String(20), nullable=False, default="editors", server_default="editors")
+    ai_access = Column(Boolean, nullable=False, default=True, server_default=sa_true())
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    thread = relationship("Thread", backref="sticky_notes")
+    thread = relationship("Thread", back_populates="sticky_notes")
     created_by = relationship("User", foreign_keys=[created_by_id])
 
 
@@ -176,10 +190,13 @@ class Task(Base):
     due_date = Column(Date, nullable=True)
     position = Column(Integer, nullable=False, default=0)
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    is_private = Column(Boolean, nullable=False, default=False)
+    is_private = Column(Boolean, nullable=False, default=False)  # deprecated
+    visibility = Column(String(20), nullable=False, default="all", server_default="all")
+    edit_permission = Column(String(20), nullable=False, default="editors", server_default="editors")
+    ai_access = Column(Boolean, nullable=False, default=True, server_default=sa_true())
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    thread = relationship("Thread", backref="tasks")
+    thread = relationship("Thread", back_populates="tasks")
     assignee = relationship("User", foreign_keys=[assignee_id])
     created_by = relationship("User", foreign_keys=[created_by_id])
 
@@ -218,9 +235,104 @@ class Document(Base):
     content = Column(Text, nullable=False, default="")
     position = Column(Integer, nullable=False, default=0)
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    is_private = Column(Boolean, nullable=False, default=False)
+    is_private = Column(Boolean, nullable=False, default=False)  # deprecated
+    visibility = Column(String(20), nullable=False, default="all", server_default="all")
+    edit_permission = Column(String(20), nullable=False, default="editors", server_default="editors")
+    ai_access = Column(Boolean, nullable=False, default=True, server_default=sa_true())
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
-    thread = relationship("Thread", backref="documents")
+    thread = relationship("Thread", back_populates="documents")
     created_by = relationship("User", foreign_keys=[created_by_id])
+
+
+class ItemAccess(Base):
+    __tablename__ = "item_access"
+    __table_args__ = (
+        UniqueConstraint("item_type", "item_id", "user_id", name="uq_item_access_item_user"),
+        Index("ix_item_access_user", "user_id"),
+    )
+    id = Column(Integer, primary_key=True, index=True)
+    item_type = Column(String(20), nullable=False)  # thread/channel/document/sticky_note/task
+    item_id = Column(Integer, nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    permission = Column(String(10), nullable=False, default="view")  # view/edit
+    granted_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User", foreign_keys=[user_id])
+    granter = relationship("User", foreign_keys=[granted_by])
+
+
+class CalendarEvent(Base):
+    __tablename__ = "calendar_events"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(300), nullable=False)
+    description = Column(Text, nullable=True)
+    event_type = Column(String(30), nullable=False, default="milestone")  # milestone/meeting/deadline/custom
+    event_date = Column(Date, nullable=False)
+    start_time = Column(String(5), nullable=True)   # "HH:MM" or null for all-day
+    end_time = Column(String(5), nullable=True)
+    color = Column(String(20), nullable=True)
+    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    project = relationship("Project")
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    assignees = relationship("CalendarEventAssignee", back_populates="event", cascade="all, delete-orphan")
+
+
+class CalendarEventAssignee(Base):
+    __tablename__ = "calendar_event_assignees"
+    __table_args__ = (UniqueConstraint("event_id", "user_id"),)
+    id = Column(Integer, primary_key=True, index=True)
+    event_id = Column(Integer, ForeignKey("calendar_events.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    event = relationship("CalendarEvent", back_populates="assignees")
+    user = relationship("User")
+
+
+class PersonalEvent(Base):
+    __tablename__ = "personal_events"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(300), nullable=False)
+    description = Column(Text, nullable=True)
+    event_date = Column(Date, nullable=False)
+    start_time = Column(String(5), nullable=True)
+    end_time = Column(String(5), nullable=True)
+    color = Column(String(20), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    user = relationship("User")
+
+
+class GitHubConnection(Base):
+    __tablename__ = "github_connections"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, unique=True)
+    repo_owner = Column(String(100), nullable=False)
+    repo_name = Column(String(100), nullable=False)
+    access_token = Column(Text, nullable=False)
+    last_synced_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    project = relationship("Project")
+
+
+class GitHubCommit(Base):
+    __tablename__ = "github_commits"
+    __table_args__ = (UniqueConstraint("project_id", "sha", name="uq_github_commits_project_sha"),)
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    sha = Column(String(40), nullable=False)
+    message = Column(Text, nullable=False)
+    author_name = Column(String(200), nullable=True)
+    author_email = Column(String(255), nullable=True)
+    committed_at = Column(DateTime, nullable=False)
+    url = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    project = relationship("Project")
