@@ -637,3 +637,62 @@ class WatchlistItemOut(BaseModel):
     note: str | None = None
     added_by_email: str | None = None
     created_at: datetime
+
+
+# --- Voting & decisions ---
+
+VoteChoice = Literal["buy", "hold", "pass"]
+
+
+class VoteCast(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    choice: VoteChoice
+    comment: str | None = Field(None, max_length=500)
+
+
+class VoteClose(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    note: str | None = Field(None, max_length=2000)
+
+
+class MyVoteOut(BaseModel):
+    choice: str
+    comment: str | None = None
+
+
+class VoterOut(BaseModel):
+    user_id: int
+    name: str
+
+
+class VoteStatusOut(BaseModel):
+    open: bool
+    my_vote: MyVoteOut | None = None
+    voters: list[VoterOut] = []      # who has voted; choices stay hidden until the vote closes
+    eligible_count: int = 0          # members who can vote (editor and above)
+    can_vote: bool = False
+    can_close: bool = False
+
+
+class BallotOut(BaseModel):
+    name: str
+    choice: str
+    comment: str | None = None
+
+
+class DecisionOut(BaseModel):
+    id: int
+    thread_id: int
+    pitch_title: str
+    outcome: str
+    buy_count: int
+    hold_count: int
+    pass_count: int
+    ballots: list[BallotOut] = []
+    note: str | None = None
+    ticker: str | None = None
+    direction: str | None = None
+    price: float | None = None
+    currency: str | None = None
+    decided_by_name: str | None = None
+    created_at: datetime

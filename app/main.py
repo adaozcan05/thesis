@@ -18,7 +18,7 @@ from .routers import (
     auth, projects, threads, channels, messages,
     attachments, insights, ai, search, activity,
     members, invites, privacy, board, items, admin,
-    briefing, feed, market,
+    briefing, feed, market, votes,
 )
 
 
@@ -86,6 +86,7 @@ app.include_router(admin.router)
 app.include_router(briefing.router)
 app.include_router(feed.router)
 app.include_router(market.router)
+app.include_router(votes.router)
 
 
 # --- Startup ---

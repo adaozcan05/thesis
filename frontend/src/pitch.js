@@ -25,3 +25,9 @@ export const SECTIONS = [
   { id: "catalysts", label: "Catalysts", hint: "What events could close the gap, and when?" },
   { id: "valuation", label: "Valuation", hint: "What is it worth, and what's the upside?" },
 ];
+
+export const VOTE_CHOICES = [
+  { id: "buy", label: "Buy", icon: "thumb_up" },
+  { id: "hold", label: "Hold", icon: "pan_tool" },
+  { id: "pass", label: "Pass", icon: "thumb_down" },
+];

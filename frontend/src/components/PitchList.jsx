@@ -4,7 +4,7 @@ import useProjectStore from "../stores/projectStore";
 import { STAGES, stageMeta } from "../pitch";
 import Icon from "./Icon";
 import { Change } from "./MarketPanel";
-import { formatPrice } from "../format";
+import { formatPrice, parseUtc } from "../format";
 
 const FILTERS = [
   { id: "active", label: "In progress", stages: ["idea", "researching", "voting"] },
@@ -25,11 +25,6 @@ function firstLine(markdown) {
   if (!markdown) return null;
   const line = markdown.split("\n").map((l) => l.replace(/^[-*#>\s]+/, "").trim()).find(Boolean);
   return line || null;
-}
-
-// The API returns UTC timestamps without a timezone suffix
-function parseUtc(dateStr) {
-  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(dateStr) ? dateStr : `${dateStr}Z`);
 }
 
 function timeAgo(dateStr) {

@@ -6,6 +6,7 @@ import { PIPELINE, SECTIONS, stageMeta } from "../pitch";
 import Icon from "./Icon";
 import ThreadWindowContent from "./ThreadWindowContent";
 import MarketPanel from "./MarketPanel";
+import { VotingPanel, DecisionCard } from "./Voting";
 import { StageChip, DirectionBadge } from "./PitchList";
 
 function StagePipeline({ stage, canEdit, onChange }) {
@@ -21,8 +22,9 @@ function StagePipeline({ stage, canEdit, onChange }) {
             : i < current ? "done" : i === current ? "current" : "todo";
           return (
             <li key={id} className={`pp-step pp-step-${state}`} style={{ "--chip": meta.color }}>
-              <button disabled={!canEdit || id === stage} onClick={() => onChange(id)}
-                title={canEdit ? `Move to ${meta.label}` : meta.label}>
+              <button disabled={!canEdit || id === stage || (stage === "voting" && id === "approved")}
+                onClick={() => onChange(id)}
+                title={stage === "voting" && id === "approved" ? "Close the vote to decide" : canEdit ? `Move to ${meta.label}` : meta.label}>
                 <span className="pp-step-dot" />
                 <span className="pp-step-label">{meta.label}</span>
               </button>
@@ -30,11 +32,6 @@ function StagePipeline({ stage, canEdit, onChange }) {
           );
         })}
       </ol>
-      {canEdit && stage === "voting" && (
-        <button className="pt-btn pt-btn-danger" onClick={() => onChange("rejected")}>
-          <Icon name="block" /> Reject
-        </button>
-      )}
       {rejected && <StageChip stage="rejected" />}
     </div>
   );
@@ -121,6 +118,8 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
   const [drafting, setDrafting] = useState(false);
   const [draftError, setDraftError] = useState(null);
   const [editingDetails, setEditingDetails] = useState(false);
+  const [decisions, setDecisions] = useState([]);
+  const [stageError, setStageError] = useState(null);
 
   const canEdit = projectRole === "owner" || projectRole === "admin" || projectRole === "editor";
   const canAdmin = projectRole === "owner" || projectRole === "admin";
@@ -137,6 +136,9 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
   }, [projectId, threadId]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    api.listPitchDecisions(threadId).then(setDecisions).catch(() => {});
+  }, [threadId]);
 
   const update = async (fields) => {
     const updated = await api.updateThread(threadId, fields);
@@ -203,11 +205,20 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
             )}
           </div>
         )}
-        <StagePipeline stage={pitch.stage} canEdit={canEdit} onChange={(stage) => update({ stage })} />
+        <StagePipeline stage={pitch.stage} canEdit={canEdit}
+          onChange={(stage) => { setStageError(null); update({ stage }).catch((err) => setStageError(err.message)); }} />
+        {stageError && <p className="pt-error">{stageError}</p>}
       </header>
 
       <div className="pp-body">
         <main className="pp-memo">
+          {pitch.stage === "voting" && (
+            <VotingPanel pitchId={threadId} onClosed={(decision) => {
+              setPitch((p) => ({ ...p, stage: decision.outcome }));
+              setDecisions((prev) => [decision, ...prev]);
+            }} />
+          )}
+
           <MarketPanel ticker={pitch.ticker} />
 
           <div className="pp-memo-head">
@@ -240,6 +251,13 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
                 onDiscardDraft={() => setDrafts((d) => ({ ...d, [s.id]: undefined }))} />
             ))}
           </div>
+
+          {decisions.length > 0 && (
+            <section className="pp-decisions" aria-labelledby="pp-decisions-title">
+              <h2 id="pp-decisions-title">Decision history</h2>
+              {decisions.map((d) => <DecisionCard key={d.id} decision={d} />)}
+            </section>
+          )}
         </main>
 
         <aside className="pp-research">

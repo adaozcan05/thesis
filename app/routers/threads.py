@@ -97,6 +97,11 @@ def update_thread(request: Request, thread_id: int, payload: schemas.ThreadUpdat
         thread.edit_permission = payload.edit_permission
     if payload.ticker is not None:
         thread.ticker = payload.ticker.upper()
+    if payload.stage is not None and thread.stage == "voting" and payload.stage != "voting":
+        open_votes = db.query(models.PitchVote).filter(models.PitchVote.thread_id == thread.id)
+        if payload.stage in ("approved", "rejected") and open_votes.count():
+            raise HTTPException(status_code=409, detail="Close the vote to approve or reject this pitch")
+        open_votes.delete()  # leaving the voting stage cancels the open vote
     for field in ("direction", "stage", "thesis", "risks", "catalysts", "valuation"):
         value = getattr(payload, field)
         if value is not None:

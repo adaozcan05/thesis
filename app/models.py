@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Text, UniqueConstraint, Boolean, JSON, Index
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Text, UniqueConstraint, Boolean, JSON, Index, Float
 from sqlalchemy import true as sa_true
 from sqlalchemy.orm import relationship
 from datetime import datetime
@@ -292,3 +292,42 @@ class WatchlistItem(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     added_by = relationship("User")
+
+
+class PitchVote(Base):
+    """One member's vote on a pitch while it is in the voting stage."""
+    __tablename__ = "pitch_votes"
+    __table_args__ = (UniqueConstraint("thread_id", "user_id", name="uq_pitch_vote_thread_user"),)
+    id = Column(Integer, primary_key=True, index=True)
+    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    choice = Column(String(10), nullable=False)  # buy/hold/pass
+    comment = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    user = relationship("User")
+
+
+class PitchDecision(Base):
+    """The record of a closed vote. Votes are snapshotted here, so a pitch can be re-voted later."""
+    __tablename__ = "pitch_decisions"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="CASCADE"), nullable=False, index=True)
+    outcome = Column(String(10), nullable=False)  # approved/rejected
+    buy_count = Column(Integer, nullable=False, default=0)
+    hold_count = Column(Integer, nullable=False, default=0)
+    pass_count = Column(Integer, nullable=False, default=0)
+    ballots = Column(JSON, nullable=False, default=list)  # [{name, choice, comment}]
+    note = Column(Text, nullable=True)
+    # Market snapshot when the vote closed, so the call can be scored later
+    ticker = Column(String(12), nullable=True)
+    direction = Column(String(10), nullable=True)
+    price = Column(Float, nullable=True)
+    currency = Column(String(10), nullable=True)
+    decided_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    thread = relationship("Thread")
+    decided_by = relationship("User")

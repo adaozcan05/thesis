@@ -30,6 +30,7 @@ export function formatCompactMoney(value, currency) {
 
 export function formatPct(value, { signed = false, digits = 2 } = {}) {
   if (value == null) return "—";
+  if (Math.abs(value) < 0.5 * 10 ** -digits) value = 0; // avoid "−0.0%"
   const s = `${Math.abs(value).toFixed(digits)}%`;
   if (!signed) return `${value.toFixed(digits)}%`;
   return value > 0 ? `+${s}` : value < 0 ? `−${s}` : s;
@@ -41,4 +42,13 @@ export function formatRatio(value) {
 
 export function formatNumber(value, digits = 2) {
   return value == null ? "—" : value.toFixed(digits);
+}
+
+// The API returns UTC timestamps without a timezone suffix
+export function parseUtc(dateStr) {
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(dateStr) ? dateStr : `${dateStr}Z`);
+}
+
+export function formatDate(dateStr) {
+  return parseUtc(dateStr).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }

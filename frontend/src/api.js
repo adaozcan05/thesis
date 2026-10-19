@@ -411,6 +411,22 @@ export const api = {
     }),
   removeFromWatchlist: (itemId) => request(`/watchlist/${itemId}`, { method: "DELETE" }),
 
+  // Voting & decisions
+  getVoteStatus: (threadId) => request(`/threads/${threadId}/votes`),
+  castVote: (threadId, choice, comment) =>
+    request(`/threads/${threadId}/vote`, {
+      method: "PUT",
+      body: JSON.stringify({ choice, comment: comment || undefined }),
+    }),
+  withdrawVote: (threadId) => request(`/threads/${threadId}/vote`, { method: "DELETE" }),
+  closeVote: (threadId, note) =>
+    request(`/threads/${threadId}/vote/close`, {
+      method: "POST",
+      body: JSON.stringify({ note: note || undefined }),
+    }),
+  listPitchDecisions: (threadId) => request(`/threads/${threadId}/decisions`),
+  listFundDecisions: (projectId) => request(`/projects/${projectId}/decisions`),
+
   draftPitch: (threadId) =>
     request(`/threads/${threadId}/pitch/draft`, { method: "POST" }),
 };

@@ -5,11 +5,13 @@ Usage:
   python seed.py                         # uses http://localhost:8000
   python seed.py http://localhost:8001
 
-The demo login defaults to demo.analyst@example.com / demo1234.
+The demo login defaults to demo.analyst@example.com / demo1234. Four more
+demo members (see MEMBERS) are created so pitches can be voted on.
 Override with SEED_EMAIL and SEED_PASSWORD environment variables.
 
 The pitch content is illustrative demo data written for this app, not
-investment research. Figures are labelled as team estimates.
+investment research. Figures are labelled as team estimates. Vote prices are
+captured when the seed runs, so "since decision" returns start near zero.
 """
 
 import os
@@ -21,6 +23,13 @@ EMAIL = os.getenv("SEED_EMAIL", "demo.analyst@example.com")
 PASSWORD = os.getenv("SEED_PASSWORD", "demo1234")
 DISPLAY_NAME = "Demo Analyst"
 FUND_NAME = "Demo Investment Club"
+# Other club members, so pitches can be voted on. Same password as the demo user.
+MEMBERS = [
+    ("priya.demo@example.com", "Priya"),
+    ("tom.demo@example.com", "Tom"),
+    ("sofia.demo@example.com", "Sofia"),
+    ("james.demo@example.com", "James"),
+]
 
 client = httpx.Client(base_url=BASE, timeout=30)
 
@@ -29,19 +38,42 @@ def auth_header(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def register_or_login():
-    """Register the demo user, or log in if they already exist."""
+def register_or_login(email=EMAIL, name=DISPLAY_NAME):
+    """Register a user, or log in if they already exist."""
     r = client.post("/auth/register", json={
-        "email": EMAIL, "password": PASSWORD, "display_name": DISPLAY_NAME
+        "email": email, "password": PASSWORD, "display_name": name
     })
     if r.status_code in (200, 201):
-        print(f"  Registered {EMAIL}")
+        print(f"  Registered {email}")
         return r.json()["access_token"]
 
-    r = client.post("/auth/login", json={"email": EMAIL, "password": PASSWORD})
+    r = client.post("/auth/login", json={"email": email, "password": PASSWORD})
     r.raise_for_status()
-    print(f"  Logged in as {EMAIL}")
+    print(f"  Logged in as {email}")
     return r.json()["access_token"]
+
+
+def add_member(h, fund_id, email):
+    r = client.post(f"/projects/{fund_id}/members", json={"email": email}, headers=h)
+    if r.status_code != 409:  # 409 = already a member
+        r.raise_for_status()
+
+
+def run_vote(pitch_id, ballots, admin_h, note=None, then_stage=None, close=True):
+    """Move a pitch to voting, cast each (headers, choice, comment) ballot, then close the vote."""
+    client.patch(f"/threads/{pitch_id}", json={"stage": "voting"}, headers=admin_h).raise_for_status()
+    for voter_h, choice, comment in ballots:
+        body = {"choice": choice}
+        if comment:
+            body["comment"] = comment
+        client.put(f"/threads/{pitch_id}/vote", json=body, headers=voter_h).raise_for_status()
+    if not close:
+        return
+    r = client.post(f"/threads/{pitch_id}/vote/close", json={"note": note} if note else {}, headers=admin_h)
+    r.raise_for_status()
+    print(f"      vote closed: {r.json()['outcome']}")
+    if then_stage:
+        client.patch(f"/threads/{pitch_id}", json={"stage": then_stage}, headers=admin_h).raise_for_status()
 
 
 def create_fund(h, name):
@@ -94,8 +126,14 @@ def seed():
     print("[Auth]")
     h = auth_header(register_or_login())
 
+    member_h = [auth_header(register_or_login(email, name)) for email, name in MEMBERS]
+    priya, tom, sofia, james = member_h
+
     print("\n[Fund]")
     fund = create_fund(h, FUND_NAME)
+    for email, _ in MEMBERS:
+        add_member(h, fund, email)
+    print(f"  Added {len(MEMBERS)} members")
     print("\n[Pitches]")
 
     # --- In portfolio: a complete pitch that went all the way ---
@@ -133,13 +171,20 @@ def seed():
     create_task(h, asml, "Read latest annual report risk factors", done=True)
     create_task(h, asml, "Present to committee", done=True)
     create_notes_channel(h, asml, "Committee discussion", [
-        "Vote passed 6-1. Main dissent: export-control risk is underpriced.",
+        "Main dissent: export-control risk is underpriced.",
         "Agreed position size: 5% of the paper portfolio. Review after next earnings.",
     ])
+    run_vote(asml, [
+        (h, "buy", "Monopoly + service base = durable earnings"),
+        (priya, "buy", "Best risk/reward in the pipeline"),
+        (tom, "buy", None),
+        (sofia, "pass", "Export controls are underpriced"),
+        (james, "buy", "Happy with the bear case floor"),
+    ], h, note="Approved at 5% of the paper portfolio. Review after next earnings.", then_stage="in_portfolio")
 
     # --- Voting: memo complete, waiting for the committee ---
     nvda = create_pitch(
-        h, fund, "NVIDIA", "NVDA", "long", stage="voting",
+        h, fund, "NVIDIA", "NVDA", "long", stage="researching",
         thesis=(
             "- Data-centre GPUs are the default platform for AI training and, increasingly, inference.\n"
             "- The software ecosystem (CUDA, libraries, developer base) is a moat competitors haven't matched.\n"
@@ -163,6 +208,11 @@ def seed():
     create_note(h, nvda, "Devil's advocate: what happens to margins if custom chips take 20% of inference?", "pink")
     create_task(h, nvda, "Compare against AMD and custom silicon roadmaps", done=True)
     create_task(h, nvda, "Collect committee votes")
+    # Vote still open: two of five members have voted
+    run_vote(nvda, [
+        (priya, "buy", "Software moat is underrated"),
+        (tom, "hold", "Great company, priced for perfection"),
+    ], h, close=False)
 
     # --- Researching: work in progress, memo partly written ---
     lvmh = create_pitch(
@@ -194,16 +244,23 @@ def seed():
             "- Takeover speculation could spike the price regardless of fundamentals."
         ),
     )
-    create_notes_channel(h, pton, "Committee discussion", [
-        "Rejected 2-5. Thesis is fine but the risk/reward on a crowded short isn't worth it for the club.",
-    ])
+    run_vote(pton, [
+        (h, "buy", "Thesis still holds"),
+        (priya, "pass", "Crowded short, squeeze risk"),
+        (tom, "pass", None),
+        (sofia, "hold", "Revisit after next quarter"),
+        (james, "pass", "Takeover risk caps the downside"),
+    ], h, note="Thesis is fine, but a crowded short isn't worth the risk for the club.")
 
     # --- Closed: a past position the club exited ---
-    create_pitch(
-        h, fund, "Unilever", "ULVR.L", "long", stage="closed",
+    ulvr = create_pitch(
+        h, fund, "Unilever", "ULVR.L", "long", stage="researching",
         thesis="- Portfolio simplification and margin recovery under new management.",
         valuation="- Exited after the target was reached. Post-mortem: the thesis played out faster than expected.",
     )
+    run_vote(ulvr, [
+        (h, "buy", None), (priya, "buy", None), (tom, "hold", None), (sofia, "buy", None), (james, "buy", None),
+    ], h, then_stage="closed")
 
     print(f"\nDone. Log in as {EMAIL} to explore '{FUND_NAME}'.\n")
 

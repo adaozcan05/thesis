@@ -3,6 +3,7 @@ import useProjectStore from "../stores/projectStore";
 import Icon from "./Icon";
 import PitchList from "./PitchList";
 import WatchlistView from "./WatchlistView";
+import DecisionsView from "./DecisionsView";
 import ProjectFeed from "./ProjectFeed";
 import CanvasBoard from "./CanvasBoard";
 import WhatShouldIDoModal from "./WhatShouldIDoModal";
@@ -16,7 +17,7 @@ export default function ProjectView({
   const goBack = useProjectStore((s) => s.goBack);
   const [showWsid, setShowWsid] = useState(false);
 
-  const tabLabel = { list: "Pitches", watchlist: "Watchlist", board: "Board" }[projectTab] || "Feed";
+  const tabLabel = { list: "Pitches", watchlist: "Watchlist", decisions: "Decisions", board: "Board" }[projectTab] || "Feed";
 
   return (
     <div className="pv">
@@ -62,6 +63,9 @@ export default function ProjectView({
           projectName={projectName}
           projectRole={projectRole}
         />
+      )}
+      {projectTab === "decisions" && (
+        <DecisionsView projectId={projectId} projectName={projectName} />
       )}
       {projectTab === "feed" && (
         <ProjectFeed
