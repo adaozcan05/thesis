@@ -117,8 +117,8 @@ export default function DecisionsView({ projectId, projectName }) {
             })}
           </ol>
           <p className="dv-foot">
-            Returns are price moves since each vote, flipped for shorts, excluding dividends and costs. A track record, not a portfolio:
-            position sizing comes in a later phase.
+            Returns are price moves since each vote, flipped for shorts, excluding dividends and costs. This is a track record of
+            calls; for position sizes and performance against the S&amp;P 500, see Portfolio.
           </p>
         </>
       )}

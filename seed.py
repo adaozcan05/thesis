@@ -281,6 +281,15 @@ def seed():
     ], h)
     open_position(h, fund, ulvr, 8, days_ago(365), exit_date=days_ago(120))
 
+    print("\n[Watchlist]")
+    for ticker, note in (
+        ("MSFT", "Cloud + AI distribution; wait for a pullback after earnings"),
+        ("BARC.L", "Cheap on book value; is the investment bank a drag?"),
+        ("COST", "Membership model compounds, but is the multiple too rich?"),
+    ):
+        r = client.post(f"/projects/{fund}/watchlist", json={"ticker": ticker, "note": note}, headers=h)
+        print(f"    {ticker:<8} {'added' if r.status_code == 201 else f'skipped ({r.status_code})'}")
+
     print(f"\nDone. Log in as {EMAIL} to explore '{FUND_NAME}'.\n")
 
 
