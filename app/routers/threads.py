@@ -1,4 +1,5 @@
 import json
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func
@@ -6,9 +7,10 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from ..auth import get_current_user, get_db
-from ..dependencies import _require_role, _get_project_for_thread
+from ..dependencies import _require_role, _get_project_for_thread, limiter
 from ..access import filter_visible, filter_ai_visible, require_view, require_edit, load_user_grants
 from ..services.ai_service import openai_client
+from ..services import market_data, sec_data
 from .. import models, schemas
 
 router = APIRouter(tags=["threads"])
@@ -118,6 +120,33 @@ def delete_thread(request: Request, thread_id: int, current_user: models.User = 
     db.commit()
 
 
+def _company_data_context(ticker: str | None) -> str:
+    """Market stats and SEC-reported financials for the AI. Never blocks the request if a source is down."""
+    if not ticker:
+        return ""
+    parts = []
+    try:
+        q = market_data.get_quote(ticker)
+        stats = [f"price {q['price']:.2f} {q['currency']}"]
+        if q.get("market_cap"):
+            stats.append(f"market cap {q['market_cap'] / 1e9:,.1f}bn {q['currency']}")
+        for key, label in (("pe_trailing", "trailing P/E"), ("pe_forward", "forward P/E")):
+            if q.get(key):
+                stats.append(f"{label} {q[key]:.1f}")
+        if q.get("year_low") and q.get("year_high"):
+            stats.append(f"52-week range {q['year_low']:.2f}-{q['year_high']:.2f}")
+        parts.append(f"Market data for {ticker} (Yahoo Finance, today): " + ", ".join(stats) + ".")
+    except market_data.MarketDataError:
+        pass
+    try:
+        report = sec_data.company_report(ticker)
+        if report:
+            parts.append(sec_data.financials_as_text(report))
+    except market_data.MarketDataError:
+        pass
+    return "\n\n".join(p for p in parts if p)
+
+
 def _thread_context(thread, current_user, membership, grants, db) -> str:
     """Text of everything in a thread that this user may see and the AI may read."""
     def visible(items):
@@ -173,14 +202,16 @@ def summarize_thread(request: Request, thread_id: int, current_user: models.User
 
 PITCH_DRAFT_PROMPT = (
     "You are a senior analyst at a student investment club helping a team write a stock pitch. "
-    "Using ONLY the team's research notes below, draft four sections in concise markdown bullet points:\n"
+    "Using ONLY the team's research notes and the company data below, draft four sections in concise markdown bullet points:\n"
     "- thesis: why the stock is mispriced and what the market is missing (2-4 bullets)\n"
     "- risks: what would make the thesis wrong, most serious first (2-4 bullets)\n"
     "- catalysts: specific events that could close the gap, with timing if known (2-4 bullets)\n"
     "- valuation: how the team values it and the implied upside/downside (1-3 bullets)\n"
     "If the notes don't cover a section, write a single bullet saying what research is missing. "
-    "You may use well-known public facts about the company, but never invent numbers, price targets "
-    "or analysis the team has not done, and never claim the team used a method the notes don't mention. "
+    "You may cite figures from the SEC-reported financials and market data provided, marking them "
+    "\"(SEC filing)\" or \"(market data)\", and you may use well-known public facts about the company. "
+    "Never invent numbers, price targets or analysis the team has not done, and never claim the team "
+    "used a method the notes don't mention. "
     'Respond in JSON: {"thesis": "...", "risks": "...", "catalysts": "...", "valuation": "..."}'
 )
 
@@ -194,6 +225,10 @@ def draft_pitch(request: Request, thread_id: int, current_user: models.User = De
     if not openai_client:
         raise HTTPException(status_code=503, detail="AI features are disabled")
     context = _thread_context(thread, current_user, membership, grants, db)
+    company = _company_data_context(thread.ticker)
+    if company:
+        context += "\n\n--- Company data ---\n" + company
+    context = f"Today is {date.today():%d %B %Y}. Every SEC figure below has already been reported (past results).\n\n" + context
     resp = openai_client.chat.completions.create(
         model="gpt-4.1-mini",
         messages=[
@@ -208,3 +243,85 @@ def draft_pitch(request: Request, thread_id: int, current_user: models.User = De
     except (json.JSONDecodeError, TypeError):
         raise HTTPException(status_code=502, detail="The AI returned an unreadable draft. Try again.")
     return schemas.PitchDraftOut(**{k: str(data.get(k) or "") for k in ("thesis", "risks", "catalysts", "valuation")})
+
+
+CRITIQUE_PROMPT = (
+    "You are the most sceptical member of a student investment club's investment committee. "
+    "Your job is to find the holes in this pitch before the club votes on it. Read the pitch memo, "
+    "the team's research and the company data below, then attack the thesis:\n"
+    "- Find the weakest assumptions, and where the memo contradicts the reported figures or market data.\n"
+    "- Ask whether the valuation already prices in the thesis (what does the market already know?).\n"
+    "- Flag risks the memo underweights, and argue the bear case.\n"
+    "Ground every challenge in the material provided and say where it comes from: \"(SEC filing)\", "
+    "\"(market data)\", \"(memo)\" or \"(team notes)\". SEC figures are past reported results, not "
+    "forecasts. Never invent numbers. Be direct and specific; "
+    "generic risks like \"the market could fall\" are not useful.\n"
+    "Give 3 to 5 challenges, most serious first. Severity: high = could sink the thesis, "
+    "medium = must be addressed before the vote, low = worth checking.\n"
+    'Respond in JSON: {"verdict": "one sentence on the pitch\'s biggest weakness", '
+    '"challenges": [{"title": "short headline", "argument": "2-4 sentences", "severity": "high|medium|low", '
+    '"question": "the question the team must answer"}], '
+    '"missing_research": ["specific research the team hasn\'t done yet"]}'
+)
+
+
+def _critique_out(thread) -> schemas.CritiqueOut | None:
+    if not thread.critique:
+        return None
+    by = thread.critique_by
+    return schemas.CritiqueOut(
+        **thread.critique, created_at=thread.critique_at,
+        by_name=(by.display_name or by.email.split("@")[0]) if by else None,
+    )
+
+
+@router.get("/threads/{thread_id}/pitch/critique", response_model=schemas.CritiqueOut | None)
+def get_critique(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "viewer")
+    require_view(thread, current_user, membership, grants=load_user_grants(db, current_user.id))
+    return _critique_out(thread)
+
+
+@router.post("/threads/{thread_id}/pitch/critique", response_model=schemas.CritiqueOut)
+@limiter.limit("6/minute")
+def run_critique(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Devil's advocate: the AI attacks the thesis. The result is saved on the pitch for the whole team."""
+    thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
+    grants = load_user_grants(db, current_user.id)
+    require_edit(thread, current_user, membership, grants=grants)
+    if not openai_client:
+        raise HTTPException(status_code=503, detail="AI features are disabled")
+    if not any(getattr(thread, f) for f in ("thesis", "risks", "catalysts", "valuation")):
+        raise HTTPException(status_code=409, detail="Write (or AI-draft) the pitch memo first: there's no thesis to challenge yet.")
+
+    memo = "\n\n".join(f"{f.upper()}:\n{getattr(thread, f)}" for f in ("thesis", "risks", "catalysts", "valuation")
+                       if getattr(thread, f))
+    context = (f"--- Pitch memo ({thread.direction}) ---\n{memo}\n\n--- Team research ---\n"
+               + _thread_context(thread, current_user, membership, grants, db))
+    company = _company_data_context(thread.ticker)
+    if company:
+        context += "\n\n--- Company data ---\n" + company
+    context = f"Today is {date.today():%d %B %Y}. Every SEC figure below has already been reported (past results).\n\n" + context
+
+    resp = openai_client.chat.completions.create(
+        model="gpt-4.1-mini",
+        messages=[{"role": "system", "content": CRITIQUE_PROMPT}, {"role": "user", "content": context}],
+        response_format={"type": "json_object"},
+        max_tokens=1500,
+    )
+    try:
+        data = json.loads(resp.choices[0].message.content)
+        critique = schemas.CritiqueOut(
+            verdict=str(data.get("verdict") or ""),
+            challenges=[schemas.CritiqueChallenge(**c) for c in data.get("challenges", [])][:5],
+            missing_research=[str(m) for m in data.get("missing_research", [])][:6],
+        )
+    except (json.JSONDecodeError, TypeError, ValueError):
+        raise HTTPException(status_code=502, detail="The AI returned an unreadable critique. Try again.")
+
+    thread.critique = critique.model_dump(include={"verdict", "challenges", "missing_research"})
+    thread.critique_at = datetime.utcnow()
+    thread.critique_by_id = current_user.id
+    db.commit()
+    db.refresh(thread)
+    return _critique_out(thread)

@@ -108,6 +108,21 @@ class ThreadUpdate(BaseModel):
     catalysts: str | None = PitchSection
     valuation: str | None = PitchSection
 
+class CritiqueChallenge(BaseModel):
+    title: str
+    argument: str
+    severity: Literal["high", "medium", "low"]
+    question: str  # what the team must answer before the vote
+
+
+class CritiqueOut(BaseModel):
+    verdict: str
+    challenges: list[CritiqueChallenge] = []
+    missing_research: list[str] = []
+    created_at: datetime | None = None
+    by_name: str | None = None
+
+
 class PitchDraftOut(BaseModel):
     thesis: str
     risks: str
@@ -751,3 +766,35 @@ class PortfolioOut(BaseModel):
     positions: list[PositionOut] = []
     series: list[PerformancePoint] = []
     data_warnings: list[str] = []
+
+
+# --- SEC filings & reported financials ---
+
+class SecFiling(BaseModel):
+    form: str
+    filed: str
+    period: str | None = None
+    description: str
+    url: str
+
+
+class SecFinancialRow(BaseModel):
+    key: str
+    label: str
+    unit: str             # currency code, "pct", or e.g. "USD/shares"
+    values: dict[str, float]  # fiscal-year end date -> value
+
+
+class SecFinancials(BaseModel):
+    currency: str | None = None
+    periods: list[str] = []
+    rows: list[SecFinancialRow] = []
+
+
+class SecReportOut(BaseModel):
+    ticker: str
+    sec_filer: bool
+    cik: int | None = None
+    name: str | None = None
+    filings: list[SecFiling] = []
+    financials: SecFinancials = SecFinancials()

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, get_db
 from ..dependencies import _require_role, limiter
-from ..services import market_data
+from ..services import market_data, sec_data
 from .. import models, schemas
 
 router = APIRouter(tags=["market"])
@@ -52,6 +52,21 @@ def history(request: Request, ticker: str, range: str = Query("1y", pattern="^(1
     except market_data.MarketDataError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     return schemas.PriceHistoryOut(ticker=ticker, range=range, points=points)
+
+
+@router.get("/market/sec/{ticker}", response_model=schemas.SecReportOut)
+@limiter.limit("30/minute")
+def sec_report(request: Request, ticker: str, current_user: models.User = Depends(get_current_user)):
+    """Recent SEC filings and reported annual financials. Most non-US listings aren't SEC filers."""
+    ticker = _clean_ticker(ticker)
+    try:
+        report = sec_data.company_report(ticker)
+    except market_data.MarketDataError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    if not report:
+        return schemas.SecReportOut(ticker=ticker, sec_filer=False)
+    return schemas.SecReportOut(ticker=ticker, sec_filer=True, cik=report["cik"], name=report["name"],
+                                filings=report["filings"], financials=report["financials"])
 
 
 # --- Fund watchlist ---

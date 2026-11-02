@@ -6,6 +6,8 @@ import { PIPELINE, SECTIONS, stageMeta } from "../pitch";
 import Icon from "./Icon";
 import ThreadWindowContent from "./ThreadWindowContent";
 import MarketPanel from "./MarketPanel";
+import SecPanel from "./SecPanel";
+import DevilsAdvocate from "./DevilsAdvocate";
 import { VotingPanel, DecisionCard } from "./Voting";
 import { StageChip, DirectionBadge } from "./PitchList";
 
@@ -220,6 +222,7 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
           )}
 
           <MarketPanel ticker={pitch.ticker} />
+          <SecPanel ticker={pitch.ticker} />
 
           <div className="pp-memo-head">
             <div>
@@ -251,6 +254,9 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
                 onDiscardDraft={() => setDrafts((d) => ({ ...d, [s.id]: undefined }))} />
             ))}
           </div>
+
+          <DevilsAdvocate pitchId={threadId} canEdit={canEdit} onTaskAdded={load}
+            hasMemo={SECTIONS.some((sec) => pitch[sec.id])} />
 
           {decisions.length > 0 && (
             <section className="pp-decisions" aria-labelledby="pp-decisions-title">

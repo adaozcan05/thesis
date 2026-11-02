@@ -441,6 +441,11 @@ export const api = {
     }),
   deletePosition: (positionId) => request(`/positions/${positionId}`, { method: "DELETE" }),
 
+  // SEC filings & devil's advocate
+  getSecReport: (ticker) => request(`/market/sec/${encodeURIComponent(ticker)}`),
+  getCritique: (threadId) => request(`/threads/${threadId}/pitch/critique`),
+  runCritique: (threadId) => request(`/threads/${threadId}/pitch/critique`, { method: "POST" }),
+
   draftPitch: (threadId) =>
     request(`/threads/${threadId}/pitch/draft`, { method: "POST" }),
 };

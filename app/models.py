@@ -53,6 +53,10 @@ class Thread(Base):
     risks = Column(Text, nullable=True)
     catalysts = Column(Text, nullable=True)
     valuation = Column(Text, nullable=True)
+    # Latest devil's-advocate critique: {verdict, challenges: [...], missing_research: [...]}
+    critique = Column(JSON, nullable=True)
+    critique_at = Column(DateTime, nullable=True)
+    critique_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     visibility = Column(String(20), nullable=False, default="all", server_default="all")  # all/editors/admins/private
     edit_permission = Column(String(20), nullable=False, default="editors", server_default="editors")  # editors/admins/owner_only
     ai_access = Column(Boolean, nullable=False, default=True, server_default=sa_true())
@@ -60,14 +64,16 @@ class Thread(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     project = relationship("Project", back_populates="threads")
-
-    def pitch_fields(self) -> dict:
-        return {f: getattr(self, f) for f in PITCH_FIELDS}
     channels = relationship("Channel", back_populates="thread", cascade="all, delete-orphan")
     sticky_notes = relationship("StickyNote", back_populates="thread", cascade="all, delete-orphan")
     tasks = relationship("Task", back_populates="thread", cascade="all, delete-orphan")
     documents = relationship("Document", back_populates="thread", cascade="all, delete-orphan")
     owner = relationship("User", foreign_keys=[owner_id])
+    critique_by = relationship("User", foreign_keys=[critique_by_id])
+
+    def pitch_fields(self) -> dict:
+        return {f: getattr(self, f) for f in PITCH_FIELDS}
+
 
 class Channel(Base):
     __tablename__ = "channels"
