@@ -78,7 +78,7 @@ export default function Sidebar({
         <div className="sb-header">
           <div className="sb-logo" onClick={onHome}>
             <div className="sb-logo-icon">
-              <Icon name="psychology" />
+              <Icon name="insights" />
             </div>
           </div>
           <button className="sb-toggle" onClick={onToggleCollapse}>
@@ -143,10 +143,10 @@ export default function Sidebar({
       <div className="sb-header">
         <div className="sb-logo" onClick={onHome}>
           <div className="sb-logo-icon">
-            <Icon name="psychology" />
+            <Icon name="insights" />
           </div>
           <div className="sb-logo-text">
-            <span className="sb-logo-title">Project Brain</span>
+            <span className="sb-logo-title">Thesis</span>
             <span className="sb-logo-sub">Investment research</span>
           </div>
         </div>

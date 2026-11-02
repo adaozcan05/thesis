@@ -1,6 +1,6 @@
-# Project Brain — Security Requirements
+# Thesis — Security Requirements
 
-This document defines the security requirements for the Project Brain backend.
+This document defines the security requirements for the Thesis backend.
 Every developer (human or AI) must follow these rules when writing or modifying code.
 
 ---

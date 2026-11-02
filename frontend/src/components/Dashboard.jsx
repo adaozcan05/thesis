@@ -262,7 +262,7 @@ export default function Dashboard({ user, projects, onSelectProject, onCreatePro
           {/* Right column */}
           <div className="db-sidebar-col">
             <div className="db-explainer">
-              <div className="db-explainer-title">How Project Brain works</div>
+              <div className="db-explainer-title">How Thesis works</div>
               <ul className="db-explainer-list">
                 <li>
                   <span className="db-explainer-icon">&#x1F5C2;</span>

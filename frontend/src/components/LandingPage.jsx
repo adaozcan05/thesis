@@ -187,8 +187,8 @@ export default function LandingPage({ onLogin, onRegister }) {
       {/* ── Nav ── */}
       <nav className={`lp-nav${scrolled ? " lp-nav--scrolled" : ""}`}>
         <div className="lp-nav-logo">
-          <span className="lp-logo-mark">PB</span>
-          <span className="lp-logo-name">Project Brain</span>
+          <span className="lp-logo-mark">T</span>
+          <span className="lp-logo-name">Thesis</span>
         </div>
 
         <div className="lp-nav-links">
@@ -211,7 +211,7 @@ export default function LandingPage({ onLogin, onRegister }) {
             <span className="lp-hero-accent">together</span>
           </h1>
           <p className="lp-hero-sub">
-            Project Brain is the research workspace for investment clubs. Collect your team&apos;s research on every stock idea, let the AI draft the thesis, risks and catalysts, and take each pitch from idea to vote to portfolio.
+            Thesis is the research workspace for investment clubs. Collect your team&apos;s research on every stock idea, let the AI draft the thesis, risks and catalysts, and take each pitch from idea to vote to portfolio.
           </p>
           <div className="lp-hero-btns">
             <button className="lp-btn-primary lp-btn-lg" onClick={onRegister}>
@@ -271,7 +271,7 @@ export default function LandingPage({ onLogin, onRegister }) {
       <section className="lp-statement">
         <div className="lp-statement-inner">
           <p className="lp-statement-quote">
-            &ldquo;A good pitch isn&apos;t one person&apos;s hunch. It&apos;s a team&apos;s research, argued over, written down, and voted on. Project Brain keeps all of it in one place.&rdquo;
+            &ldquo;A good pitch isn&apos;t one person&apos;s hunch. It&apos;s a team&apos;s research, argued over, written down, and voted on. Thesis keeps all of it in one place.&rdquo;
           </p>
         </div>
       </section>
@@ -333,10 +333,10 @@ export default function LandingPage({ onLogin, onRegister }) {
       <footer className="lp-footer">
         <div className="lp-footer-inner">
           <div className="lp-footer-logo">
-            <span className="lp-logo-mark lp-logo-mark--sm">PB</span>
-            <span className="lp-logo-name">Project Brain</span>
+            <span className="lp-logo-mark lp-logo-mark--sm">T</span>
+            <span className="lp-logo-name">Thesis</span>
           </div>
-          <p className="lp-footer-copy">&copy; {new Date().getFullYear()} Project Brain. All rights reserved.</p>
+          <p className="lp-footer-copy">&copy; {new Date().getFullYear()} Thesis. All rights reserved.</p>
         </div>
       </footer>
     </div>

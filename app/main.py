@@ -31,7 +31,7 @@ def _rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JS
     )
 
 
-app = FastAPI(title="Project Brain")
+app = FastAPI(title="Thesis")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 

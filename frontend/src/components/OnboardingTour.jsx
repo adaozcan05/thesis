@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 
 const STEPS = [
   {
-    title: "Welcome to Project Brain!",
+    title: "Welcome to Thesis!",
     text: "Let's take a quick tour of the key features.",
     target: null,
   },

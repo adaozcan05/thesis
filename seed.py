@@ -139,7 +139,7 @@ def open_position(h, fund_id, pitch_id, weight, entry_date, exit_date=None):
 
 
 def seed():
-    print("\n=== Project Brain demo seed ===\n")
+    print("\n=== Thesis demo seed ===\n")
     print("[Auth]")
     h = auth_header(register_or_login())
 

@@ -165,8 +165,8 @@ export default function AuthPage({ onLogin, onBack, initialMode = "login" }) {
       <div className="auth-form-side">
         {/* Logo */}
         <div className="auth-form-logo">
-          <span className="auth-form-logo-mark">PB</span>
-          <span className="auth-form-logo-name">Project Brain</span>
+          <span className="auth-form-logo-mark">T</span>
+          <span className="auth-form-logo-name">Thesis</span>
         </div>
 
         <div className="auth-box">
