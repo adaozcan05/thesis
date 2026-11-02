@@ -56,6 +56,7 @@ def list_threads(request: Request, project_id: int, current_user: models.User = 
 
 
 @router.post("/projects/{project_id}/threads", response_model=schemas.ThreadOut)
+@limiter.limit("20/minute")
 def create_thread(request: Request, project_id: int, payload: schemas.ThreadCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     _require_role(project_id, current_user, db, "editor")
     t = models.Thread(
@@ -80,6 +81,9 @@ def update_thread(request: Request, thread_id: int, payload: schemas.ThreadUpdat
     if payload.title is not None:
         thread.title = payload.title
     if payload.owner_id is not None:
+        is_member = db.query(models.ProjectMember).filter_by(project_id=thread.project_id, user_id=payload.owner_id).first()
+        if not is_member:
+            raise HTTPException(status_code=422, detail="The owner must be a member of this fund")
         thread.owner_id = payload.owner_id
     if payload.status is not None:
         if payload.status == "blocked" and not (payload.blocker_reason or getattr(thread, "blocker_reason", None)):
@@ -182,6 +186,7 @@ def _thread_context(thread, current_user, membership, grants, db) -> str:
 
 
 @router.post("/threads/{thread_id}/summarize", response_model=schemas.ThreadSummaryResponse)
+@limiter.limit("10/minute")
 def summarize_thread(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "viewer")
     grants = load_user_grants(db, current_user.id)
@@ -217,6 +222,7 @@ PITCH_DRAFT_PROMPT = (
 
 
 @router.post("/threads/{thread_id}/pitch/draft", response_model=schemas.PitchDraftOut)
+@limiter.limit("6/minute")
 def draft_pitch(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     """AI-draft the pitch sections from the team's research. Returns the draft without saving it."""
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")

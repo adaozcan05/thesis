@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from ..auth import get_current_user, get_db
-from ..dependencies import _require_role
+from ..dependencies import _require_role, limiter
 from .. import models, schemas
 
 router = APIRouter(tags=["invites"])
@@ -99,6 +99,7 @@ def get_invite_info(request: Request, token: str, db: Session = Depends(get_db))
 
 
 @router.post("/invites/{token}/accept")
+@limiter.limit("10/minute")
 def accept_invite(request: Request, token: str, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     invite = db.query(models.ProjectInvite).filter(models.ProjectInvite.token == token).first()
     if not invite:
@@ -109,6 +110,9 @@ def accept_invite(request: Request, token: str, current_user: models.User = Depe
         invite.status = "expired"
         db.commit()
         raise HTTPException(status_code=400, detail="Invite has expired")
+    if invite.email.strip().lower() != current_user.email.strip().lower():
+        # A forwarded or leaked invite link must not let someone else join
+        raise HTTPException(status_code=403, detail=f"This invite was sent to {invite.email}. Log in with that address to accept it.")
     existing = (
         db.query(models.ProjectMember)
         .filter(models.ProjectMember.project_id == invite.project_id, models.ProjectMember.user_id == current_user.id)

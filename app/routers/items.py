@@ -16,6 +16,7 @@ router = APIRouter(tags=["items"])
 @router.post("/threads/{thread_id}/sticky-notes", response_model=schemas.StickyNoteOut)
 def create_sticky_note(request: Request, thread_id: int, payload: schemas.StickyNoteCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
+    require_view(thread, current_user, membership, grants=load_user_grants(db, current_user.id))
     note = models.StickyNote(thread_id=thread_id, content=payload.content, color=payload.color, created_by_id=current_user.id)
     db.add(note)
     db.commit()
@@ -57,6 +58,7 @@ def delete_sticky_note(request: Request, note_id: int, current_user: models.User
 @router.post("/threads/{thread_id}/tasks", response_model=schemas.TaskOut)
 def create_task(request: Request, thread_id: int, payload: schemas.TaskCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
+    require_view(thread, current_user, membership, grants=load_user_grants(db, current_user.id))
     task = models.Task(thread_id=thread_id, title=payload.title, due_date=payload.due_date, assignee_id=payload.assignee_id, created_by_id=current_user.id)
     db.add(task)
     db.commit()
@@ -104,6 +106,7 @@ def delete_task(request: Request, task_id: int, current_user: models.User = Depe
 @router.post("/threads/{thread_id}/documents", response_model=schemas.DocumentOut)
 def create_document(request: Request, thread_id: int, payload: schemas.DocumentCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
+    require_view(thread, current_user, membership, grants=load_user_grants(db, current_user.id))
     doc = models.Document(thread_id=thread_id, title=payload.title, created_by_id=current_user.id)
     db.add(doc)
     db.commit()

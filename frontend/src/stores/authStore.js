@@ -4,11 +4,12 @@ import { api, setAuthErrorHandler } from "../api";
 const useAuthStore = create((set, get) => ({
   user: null,
   loggedIn: (() => {
-    const params = new URLSearchParams(window.location.search);
-    const oauthToken = params.get("token");
+    // After Google/GitHub login the API redirects here with #token=… in the URL
+    // fragment, which browsers never send to servers (unlike ?query parameters).
+    const oauthToken = new URLSearchParams(window.location.hash.slice(1)).get("token");
     if (oauthToken) {
       api.setToken(oauthToken);
-      window.history.replaceState({}, "", window.location.pathname);
+      window.history.replaceState({}, "", window.location.pathname + window.location.search);
       return true;
     }
     return api.isLoggedIn();

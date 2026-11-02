@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, get_db
-from ..dependencies import _require_role
+from ..dependencies import _require_role, limiter
 from ..access import filter_visible, filter_ai_visible, load_user_grants
 from ..services.ai_service import openai_client, AI_MODEL, ASK_SYSTEM_PROMPT
 from .. import models, schemas
@@ -13,6 +13,7 @@ router = APIRouter(tags=["ai"])
 
 
 @router.post("/projects/{project_id}/ask", response_model=schemas.AskResponse)
+@limiter.limit("5/minute")
 def ask_project(request: Request, project_id: int, payload: schemas.AskRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     if not openai_client:
         raise HTTPException(

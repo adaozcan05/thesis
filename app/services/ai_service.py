@@ -177,10 +177,20 @@ def _truncate_to_budget(text: str, max_chars: int) -> str:
     return text[-max_chars:]
 
 
-def get_project_messages(project_id: int, db: Session, limit: int = 50):
-    """Get recent user messages across all channels in a project."""
-    thread_ids = db.query(models.Thread.id).filter(models.Thread.project_id == project_id).subquery()
-    channel_ids = db.query(models.Channel.id).filter(models.Channel.thread_id.in_(thread_ids)).subquery()
+def get_project_messages(project_id: int, db: Session, limit: int = 50, shared_only: bool = False):
+    """Get recent user messages across all channels in a project.
+
+    shared_only: only channels every member can see and the AI may read. Use it
+    for output shown fund-wide (insights), so private discussions can't leak.
+    """
+    threads = db.query(models.Thread.id).filter(models.Thread.project_id == project_id)
+    if shared_only:
+        threads = threads.filter(models.Thread.visibility == "all", models.Thread.ai_access.is_(True))
+    thread_ids = threads.scalar_subquery()
+    channels = db.query(models.Channel.id).filter(models.Channel.thread_id.in_(thread_ids))
+    if shared_only:
+        channels = channels.filter(models.Channel.visibility == "all", models.Channel.ai_access.is_(True))
+    channel_ids = channels.scalar_subquery()
     return (
         db.query(models.Message)
         .filter(
@@ -198,7 +208,8 @@ def extract_insights(project_id: int, db: Session):
     if not openai_client:
         return
 
-    messages = get_project_messages(project_id, db, limit=50)
+    # Insights are shown to every member, so only mine discussions everyone can see
+    messages = get_project_messages(project_id, db, limit=50, shared_only=True)
     if not messages:
         return
 

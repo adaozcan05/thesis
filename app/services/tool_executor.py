@@ -4,6 +4,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from .. import models
+from ..access import can_edit, load_user_grants
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,11 @@ def _update_task(args: dict, ctx: ToolExecutionContext) -> dict:
         return {"success": False, "result": f"Task {args['task_id']} not found", "data": {}, "action_type": "error"}
     if task.thread.project_id != ctx.project_id:
         return {"success": False, "result": "Task does not belong to this project", "data": {}, "action_type": "error"}
+    # The AI acts as the user, so it gets exactly the user's permissions
+    membership = ctx.db.query(models.ProjectMember).filter_by(project_id=ctx.project_id, user_id=ctx.user.id).first()
+    if not membership or not can_edit(task, ctx.user, membership, parent_thread=task.thread,
+                                      grants=load_user_grants(ctx.db, ctx.user.id)):
+        return {"success": False, "result": "You don't have permission to edit that task", "data": {}, "action_type": "error"}
     changes = []
     if args.get("title"):
         task.title = args["title"]

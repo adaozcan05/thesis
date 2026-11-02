@@ -28,9 +28,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    # WARNING: constraint name is None; this directive will fail as
-    # rendered.  Add a name, or use a naming convention; see
-    # https://alembic.sqlalchemy.org/en/latest/naming.html
     op.drop_constraint('fk_threads_critique_by_id_users', 'threads', type_='foreignkey')
     op.drop_column('threads', 'critique_by_id')
     op.drop_column('threads', 'critique_at')

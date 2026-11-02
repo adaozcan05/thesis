@@ -39,6 +39,7 @@ def list_channels(request: Request, thread_id: int, current_user: models.User = 
 @router.post("/threads/{thread_id}/channels", response_model=schemas.ChannelOut)
 def create_channel(request: Request, thread_id: int, payload: schemas.ChannelCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
+    require_view(thread, current_user, membership, grants=load_user_grants(db, current_user.id))
     ch = models.Channel(thread_id=thread_id, name=payload.name, type=payload.type, created_by_id=current_user.id)
     db.add(ch)
     db.commit()

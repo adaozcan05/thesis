@@ -98,6 +98,8 @@ class Message(Base):
     channel_id = Column(Integer, ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
     role = Column(String(20), nullable=False, default="user")  # "user" or "assistant"
     content = Column(Text, nullable=False)
+    # Who wrote a "user" message (null for AI replies and for messages from before this column existed)
+    author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     channel = relationship("Channel", back_populates="messages")

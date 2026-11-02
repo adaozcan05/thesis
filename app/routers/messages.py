@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from ..auth import get_current_user, get_db
-from ..dependencies import _get_project_for_channel
+from ..dependencies import _get_project_for_channel, limiter
 from ..access import require_view, require_edit, load_user_grants
 from ..services.ai_service import (
     openai_client, extract_insights,
@@ -24,14 +24,10 @@ def get_message_context(request: Request, message_id: int, current_user: models.
     msg = db.get(models.Message, message_id)
     if not msg:
         raise HTTPException(status_code=404, detail="Message not found")
-    channel = db.get(models.Channel, msg.channel_id)
+    channel, project, membership = _get_project_for_channel(msg.channel_id, current_user, db, "viewer")
     thread = db.get(models.Thread, channel.thread_id)
-    membership = db.query(models.ProjectMember).filter(
-        models.ProjectMember.project_id == thread.project_id,
-        models.ProjectMember.user_id == current_user.id,
-    ).first()
-    if not membership:
-        raise HTTPException(status_code=403, detail="Access denied")
+    # Titles of private threads/channels must not leak to members who can't see them
+    require_view(channel, current_user, membership, parent_thread=thread, grants=load_user_grants(db, current_user.id))
     return {
         "id": msg.id,
         "channel_id": msg.channel_id,
@@ -42,6 +38,7 @@ def get_message_context(request: Request, message_id: int, current_user: models.
 
 
 @router.get("/channels/{channel_id}/messages", response_model=List[schemas.MessageOut])
+@limiter.limit("60/minute")
 def list_messages(request: Request, channel_id: int, limit: int = 50, before: int | None = None, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     channel, project, membership = _get_project_for_channel(channel_id, current_user, db, "viewer")
     thread = db.get(models.Thread, channel.thread_id)
@@ -57,13 +54,14 @@ def list_messages(request: Request, channel_id: int, limit: int = 50, before: in
 
 
 @router.post("/channels/{channel_id}/messages", response_model=List[schemas.MessageOut])
+@limiter.limit("30/minute")
 def create_message(request: Request, channel_id: int, payload: schemas.MessageCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     channel, project, membership = _get_project_for_channel(channel_id, current_user, db, "editor")
     thread = db.get(models.Thread, channel.thread_id)
     grants = load_user_grants(db, current_user.id)
     require_edit(channel, current_user, membership, parent_thread=thread, grants=grants)
 
-    user_msg = models.Message(channel_id=channel_id, role="user", content=payload.content)
+    user_msg = models.Message(channel_id=channel_id, role="user", content=payload.content, author_id=current_user.id)
     db.add(user_msg)
     db.commit()
     db.refresh(user_msg)
@@ -146,14 +144,21 @@ def create_message(request: Request, channel_id: int, payload: schemas.MessageCr
     return result
 
 
-@router.patch("/messages/{message_id}", response_model=schemas.MessageOut)
-def edit_message(request: Request, message_id: int, payload: schemas.MessageEdit, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def _message_for_change(message_id: int, current_user: models.User, db: Session):
     msg = db.get(models.Message, message_id)
     if not msg:
         raise HTTPException(status_code=404, detail="Message not found")
     channel, project, membership = _get_project_for_channel(msg.channel_id, current_user, db, "editor")
-    if msg.role != "user":
-        raise HTTPException(status_code=403, detail="Can only edit your own messages")
+    thread = db.get(models.Thread, channel.thread_id)
+    require_view(channel, current_user, membership, parent_thread=thread, grants=load_user_grants(db, current_user.id))
+    return msg, membership
+
+
+@router.patch("/messages/{message_id}", response_model=schemas.MessageOut)
+def edit_message(request: Request, message_id: int, payload: schemas.MessageEdit, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    msg, membership = _message_for_change(message_id, current_user, db)
+    if msg.role != "user" or msg.author_id != current_user.id:
+        raise HTTPException(status_code=403, detail="You can only edit your own messages")
     msg.content = payload.content
     db.commit()
     db.refresh(msg)
@@ -162,15 +167,16 @@ def edit_message(request: Request, message_id: int, payload: schemas.MessageEdit
 
 @router.delete("/messages/{message_id}", status_code=204)
 def delete_message(request: Request, message_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    msg = db.get(models.Message, message_id)
-    if not msg:
-        raise HTTPException(status_code=404, detail="Message not found")
-    channel, project, membership = _get_project_for_channel(msg.channel_id, current_user, db, "editor")
+    msg, membership = _message_for_change(message_id, current_user, db)
+    is_admin = membership.role in ("owner", "admin")
+    if not is_admin and not (msg.role == "user" and msg.author_id == current_user.id):
+        raise HTTPException(status_code=403, detail="You can only delete your own messages")
     db.delete(msg)
     db.commit()
 
 
 @router.post("/channels/{channel_id}/messages/stream")
+@limiter.limit("30/minute")
 def create_message_stream(request: Request, channel_id: int, payload: schemas.MessageCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     channel, project, membership = _get_project_for_channel(channel_id, current_user, db, "editor")
     thread = db.get(models.Thread, channel.thread_id)
@@ -180,7 +186,7 @@ def create_message_stream(request: Request, channel_id: int, payload: schemas.Me
     if channel.type != "ai_chat":
         raise HTTPException(status_code=400, detail="Streaming only for AI chat channels")
 
-    user_msg = models.Message(channel_id=channel_id, role="user", content=payload.content)
+    user_msg = models.Message(channel_id=channel_id, role="user", content=payload.content, author_id=current_user.id)
     db.add(user_msg)
     db.commit()
     db.refresh(user_msg)
@@ -202,7 +208,7 @@ def create_message_stream(request: Request, channel_id: int, payload: schemas.Me
         return StreamingResponse(no_ai_stream(), media_type="text/event-stream")
 
     project_id = channel.thread.project_id
-    shared_context = build_shared_context(channel_id, project_id, db)
+    shared_context = build_shared_context(channel_id, project_id, db, user=current_user, membership=membership, grants=grants)
     system_prompt = build_system_prompt(shared_context)
 
     chat_history = (
