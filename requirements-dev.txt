@@ -1,0 +1,4 @@
+# Development tools: tests and README screenshots
+-r requirements.txt
+pytest
+playwright  # then: python -m playwright install chromium

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, get_db
 from ..dependencies import ROLE_LEVELS, _require_role, _get_project_for_thread
+from ..access import require_view, require_edit, load_user_grants
 from .. import models, schemas
 
 router = APIRouter(tags=["items"])
@@ -15,6 +16,7 @@ router = APIRouter(tags=["items"])
 @router.post("/threads/{thread_id}/sticky-notes", response_model=schemas.StickyNoteOut)
 def create_sticky_note(request: Request, thread_id: int, payload: schemas.StickyNoteCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
+    require_view(thread, current_user, membership, grants=load_user_grants(db, current_user.id))
     note = models.StickyNote(thread_id=thread_id, content=payload.content, color=payload.color, created_by_id=current_user.id)
     db.add(note)
     db.commit()
@@ -27,7 +29,9 @@ def update_sticky_note(request: Request, note_id: int, payload: schemas.StickyNo
     note = db.get(models.StickyNote, note_id)
     if not note:
         raise HTTPException(status_code=404, detail="Sticky note not found")
-    _require_role(note.thread.project_id, current_user, db, "editor")
+    project, membership = _require_role(note.thread.project_id, current_user, db, "editor")
+    grants = load_user_grants(db, current_user.id)
+    require_edit(note, current_user, membership, parent_thread=note.thread, grants=grants)
     if payload.content is not None:
         note.content = payload.content
     if payload.color is not None:
@@ -43,8 +47,8 @@ def delete_sticky_note(request: Request, note_id: int, current_user: models.User
     if not note:
         raise HTTPException(status_code=404, detail="Sticky note not found")
     project, membership = _require_role(note.thread.project_id, current_user, db, "editor")
-    if ROLE_LEVELS.get(membership.role, 0) < ROLE_LEVELS["admin"] and note.created_by_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Can only delete your own notes")
+    grants = load_user_grants(db, current_user.id)
+    require_edit(note, current_user, membership, parent_thread=note.thread, grants=grants)
     db.delete(note)
     db.commit()
 
@@ -54,6 +58,7 @@ def delete_sticky_note(request: Request, note_id: int, current_user: models.User
 @router.post("/threads/{thread_id}/tasks", response_model=schemas.TaskOut)
 def create_task(request: Request, thread_id: int, payload: schemas.TaskCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
+    require_view(thread, current_user, membership, grants=load_user_grants(db, current_user.id))
     task = models.Task(thread_id=thread_id, title=payload.title, due_date=payload.due_date, assignee_id=payload.assignee_id, created_by_id=current_user.id)
     db.add(task)
     db.commit()
@@ -67,7 +72,9 @@ def update_task(request: Request, task_id: int, payload: schemas.TaskUpdate, cur
     task = db.get(models.Task, task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    _require_role(task.thread.project_id, current_user, db, "editor")
+    project, membership = _require_role(task.thread.project_id, current_user, db, "editor")
+    grants = load_user_grants(db, current_user.id)
+    require_edit(task, current_user, membership, parent_thread=task.thread, grants=grants)
     if payload.title is not None:
         task.title = payload.title
     if payload.done is not None:
@@ -88,8 +95,8 @@ def delete_task(request: Request, task_id: int, current_user: models.User = Depe
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     project, membership = _require_role(task.thread.project_id, current_user, db, "editor")
-    if ROLE_LEVELS.get(membership.role, 0) < ROLE_LEVELS["admin"] and task.created_by_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Can only delete your own tasks")
+    grants = load_user_grants(db, current_user.id)
+    require_edit(task, current_user, membership, parent_thread=task.thread, grants=grants)
     db.delete(task)
     db.commit()
 
@@ -99,6 +106,7 @@ def delete_task(request: Request, task_id: int, current_user: models.User = Depe
 @router.post("/threads/{thread_id}/documents", response_model=schemas.DocumentOut)
 def create_document(request: Request, thread_id: int, payload: schemas.DocumentCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     thread, project, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
+    require_view(thread, current_user, membership, grants=load_user_grants(db, current_user.id))
     doc = models.Document(thread_id=thread_id, title=payload.title, created_by_id=current_user.id)
     db.add(doc)
     db.commit()
@@ -112,8 +120,8 @@ def get_document(request: Request, document_id: int, current_user: models.User =
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     project, membership = _require_role(doc.thread.project_id, current_user, db, "viewer")
-    if doc.is_private and doc.created_by_id != current_user.id and ROLE_LEVELS.get(membership.role, 0) < ROLE_LEVELS["admin"]:
-        raise HTTPException(status_code=404, detail="Document not found")
+    grants = load_user_grants(db, current_user.id)
+    require_view(doc, current_user, membership, parent_thread=doc.thread, grants=grants)
     return doc
 
 
@@ -122,7 +130,9 @@ def update_document(request: Request, document_id: int, payload: schemas.Documen
     doc = db.get(models.Document, document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-    _require_role(doc.thread.project_id, current_user, db, "editor")
+    project, membership = _require_role(doc.thread.project_id, current_user, db, "editor")
+    grants = load_user_grants(db, current_user.id)
+    require_edit(doc, current_user, membership, parent_thread=doc.thread, grants=grants)
     if payload.title is not None:
         doc.title = payload.title
     if payload.content is not None:
@@ -139,7 +149,7 @@ def delete_document(request: Request, document_id: int, current_user: models.Use
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     project, membership = _require_role(doc.thread.project_id, current_user, db, "editor")
-    if ROLE_LEVELS.get(membership.role, 0) < ROLE_LEVELS["admin"] and doc.created_by_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Can only delete your own documents")
+    grants = load_user_grants(db, current_user.id)
+    require_edit(doc, current_user, membership, parent_thread=doc.thread, grants=grants)
     db.delete(doc)
     db.commit()

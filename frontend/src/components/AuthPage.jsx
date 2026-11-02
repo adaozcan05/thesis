@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { api } from "../api";
+import { api, BASE as API_BASE } from "../api";
 
-const API_BASE = "http://localhost:8000";
 
 const GoogleIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -142,13 +141,14 @@ export default function AuthPage({ onLogin, onBack, initialMode = "login" }) {
         await api.register(email.trim(), password, fullName.trim() || undefined);
         onLogin();
       } else if (mode === "forgot") {
-        const res = await api.forgotPassword(email.trim());
-        if (res.reset_token) { setResetToken(res.reset_token); switchMode("reset"); }
-        else setSuccessMsg("If that email is registered, a reset link has been sent.");
+        await api.forgotPassword(email.trim());
+        setSuccessMsg("If that email is registered, we've sent a reset link. It works for 1 hour.");
       } else if (mode === "reset") {
         await api.resetPassword(resetToken, password);
-        setSuccessMsg("Password reset! You can now log in.");
+        // Drop the token from the address bar so it isn't left in history
+        window.history.replaceState({}, "", window.location.pathname);
         switchMode("login");
+        setSuccessMsg("Password reset! You can now log in."); // after switchMode, which clears messages
       }
     } catch (err) {
       setError(err.message);
@@ -166,8 +166,8 @@ export default function AuthPage({ onLogin, onBack, initialMode = "login" }) {
       <div className="auth-form-side">
         {/* Logo */}
         <div className="auth-form-logo">
-          <span className="auth-form-logo-mark">PB</span>
-          <span className="auth-form-logo-name">Project Brain</span>
+          <span className="auth-form-logo-mark">T</span>
+          <span className="auth-form-logo-name">Thesis</span>
         </div>
 
         <div className="auth-box">

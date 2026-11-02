@@ -7,6 +7,7 @@ from typing import List
 
 from ..auth import get_current_user, get_db
 from ..dependencies import _require_role
+from ..access import filter_visible, load_user_grants
 from .. import models, schemas
 
 router = APIRouter(tags=["activity"])
@@ -14,20 +15,45 @@ router = APIRouter(tags=["activity"])
 
 @router.get("/projects/{project_id}/activity", response_model=List[schemas.ActivityItem])
 def get_activity(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_role(project_id, current_user, db, "viewer")
-    thread_ids = db.query(models.Thread.id).filter(models.Thread.project_id == project_id).subquery()
-    channel_ids = db.query(models.Channel.id).filter(models.Channel.thread_id.in_(thread_ids)).subquery()
+    project, membership = _require_role(project_id, current_user, db, "viewer")
+    grants = load_user_grants(db, current_user.id)
+
+    # Get visible threads
+    all_threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    visible_threads = filter_visible(all_threads, current_user, membership, grants=grants)
+    thread_map = {t.id: t for t in visible_threads}
+
+    if not thread_map:
+        return []
+
+    # Get visible channels within visible threads
+    visible_channel_ids = []
+    channel_map = {}
+    for t in visible_threads:
+        channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        visible_chs = filter_visible(channels, current_user, membership, parent_thread=t, grants=grants)
+        for ch in visible_chs:
+            visible_channel_ids.append(ch.id)
+            channel_map[ch.id] = ch
+
+    if not visible_channel_ids:
+        return []
+
     recent = (
         db.query(models.Message)
-        .filter(models.Message.channel_id.in_(channel_ids))
+        .filter(models.Message.channel_id.in_(visible_channel_ids))
         .order_by(models.Message.created_at.desc())
         .limit(30)
         .all()
     )
     result = []
     for m in recent:
-        channel = db.get(models.Channel, m.channel_id)
-        thread = db.get(models.Thread, channel.thread_id)
+        channel = channel_map.get(m.channel_id)
+        if not channel:
+            continue
+        thread = thread_map.get(channel.thread_id)
+        if not thread:
+            continue
         result.append(schemas.ActivityItem(
             id=m.id,
             channel_id=m.channel_id,
@@ -43,7 +69,10 @@ def get_activity(request: Request, project_id: int, current_user: models.User = 
 @router.get("/projects/{project_id}/export")
 def export_project(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     project, membership = _require_role(project_id, current_user, db, "viewer")
-    threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    grants = load_user_grants(db, current_user.id)
+
+    all_threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()
+    visible_threads = filter_visible(all_threads, current_user, membership, grants=grants)
 
     export_data = {
         "project": {"id": project.id, "name": project.name},
@@ -51,10 +80,11 @@ def export_project(request: Request, project_id: int, current_user: models.User 
         "threads": [],
     }
 
-    for t in threads:
+    for t in visible_threads:
         thread_data = {"id": t.id, "title": t.title, "channels": []}
-        channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
-        for ch in channels:
+        all_channels = db.query(models.Channel).filter(models.Channel.thread_id == t.id).all()
+        visible_channels = filter_visible(all_channels, current_user, membership, parent_thread=t, grants=grants)
+        for ch in visible_channels:
             messages = (
                 db.query(models.Message)
                 .filter(models.Message.channel_id == ch.id)

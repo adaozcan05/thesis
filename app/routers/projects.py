@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from ..auth import get_current_user, get_db
-from ..dependencies import _require_role
+from ..dependencies import _require_role, limiter
 from .. import models, schemas
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -25,6 +25,7 @@ def list_projects(request: Request, current_user: models.User = Depends(get_curr
 
 
 @router.post("", response_model=schemas.ProjectOut)
+@limiter.limit("10/minute")
 def create_project(request: Request, payload: schemas.ProjectCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     p = models.Project(name=payload.name, owner_id=current_user.id)
     db.add(p)

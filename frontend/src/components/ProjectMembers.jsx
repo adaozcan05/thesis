@@ -78,7 +78,7 @@ export default function ProjectMembers({ projectId, userRole, currentUserId }) {
   };
 
   const handleRemove = async (memberId) => {
-    if (!(await confirm("Remove this member from the project?"))) return;
+    if (!(await confirm("Remove this member from the fund?"))) return;
     try {
       await api.removeMember(projectId, memberId);
       setMembers((prev) => prev.filter((m) => m.id !== memberId));
@@ -97,7 +97,7 @@ export default function ProjectMembers({ projectId, userRole, currentUserId }) {
   };
 
   const handleLeave = async () => {
-    if (!(await confirm("Leave this project? You'll lose access."))) return;
+    if (!(await confirm("Leave this fund? You'll lose access."))) return;
     try {
       await api.leaveProject(projectId);
       window.location.reload();
@@ -170,7 +170,7 @@ export default function ProjectMembers({ projectId, userRole, currentUserId }) {
             ))}
           </ul>
           {userRole !== "owner" && (
-            <button className="leave-btn" onClick={handleLeave}>Leave Project</button>
+            <button className="leave-btn" onClick={handleLeave}>Leave fund</button>
           )}
         </>
       ) : (

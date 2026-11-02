@@ -1,4 +1,4 @@
-const BASE = "http://localhost:8000";
+export const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 let _token = localStorage.getItem("token");
 let _onAuthError = null;
@@ -24,7 +24,9 @@ async function request(path, options = {}) {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: "Request failed" }));
-    throw new Error(err.detail || `HTTP ${res.status}`);
+    // FastAPI validation errors (422) come back as a list of {loc, msg}
+    const detail = Array.isArray(err.detail) ? err.detail.map((d) => d.msg).join("; ") : err.detail;
+    throw new Error(detail || `HTTP ${res.status}`);
   }
   if (res.status === 204) return null;
   return res.json();
@@ -93,10 +95,10 @@ export const api = {
 
   // Threads
   listThreads: (projectId) => request(`/projects/${projectId}/threads`),
-  createThread: (projectId, title) =>
+  createThread: (projectId, title, { visibility, editPermission, ticker, direction } = {}) =>
     request(`/projects/${projectId}/threads`, {
       method: "POST",
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({ title, ticker, direction, visibility: visibility || undefined, edit_permission: editPermission || undefined }),
     }),
   renameThread: (id, title) =>
     request(`/threads/${id}`, { method: "PATCH", body: JSON.stringify({ title }) }),
@@ -133,7 +135,7 @@ export const api = {
   deleteMessage: (id) =>
     request(`/messages/${id}`, { method: "DELETE" }),
   getMessageContext: (id) => request(`/messages/${id}/context`),
-  streamMessage: async (channelId, content, onChunk, { signal } = {}) => {
+  streamMessage: async (channelId, content, onChunk, { signal, onToolStart, onToolResult, onToolError } = {}) => {
     const headers = { "Content-Type": "application/json" };
     if (_token) headers["Authorization"] = `Bearer ${_token}`;
     const res = await fetch(`${BASE}/channels/${channelId}/messages/stream`, {
@@ -150,12 +152,14 @@ export const api = {
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Request failed" }));
-      throw new Error(err.detail || `HTTP ${res.status}`);
+      // FastAPI validation errors (422) come back as a list of {loc, msg}
+    const detail = Array.isArray(err.detail) ? err.detail.map((d) => d.msg).join("; ") : err.detail;
+    throw new Error(detail || `HTTP ${res.status}`);
     }
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    let result = { userMsg: null, aiMsg: null };
+    let result = { userMsg: null, aiMsg: null, toolResults: [] };
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -168,6 +172,12 @@ export const api = {
         if (data.type === "user_msg") result.userMsg = data.message;
         else if (data.type === "chunk") onChunk(data.content);
         else if (data.type === "ai_msg") result.aiMsg = data.message;
+        else if (data.type === "tool_start") onToolStart?.(data.tools);
+        else if (data.type === "tool_result") {
+          onToolResult?.(data);
+          result.toolResults.push(data);
+        }
+        else if (data.type === "tool_error") onToolError?.(data.error);
       }
     }
     return result;
@@ -192,7 +202,9 @@ export const api = {
     }
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: "Upload failed" }));
-      throw new Error(err.detail || `HTTP ${res.status}`);
+      // FastAPI validation errors (422) come back as a list of {loc, msg}
+    const detail = Array.isArray(err.detail) ? err.detail.map((d) => d.msg).join("; ") : err.detail;
+    throw new Error(detail || `HTTP ${res.status}`);
     }
     return res.json();
   },
@@ -257,15 +269,29 @@ export const api = {
   // User search
   searchUsers: (q) => request(`/users/search?q=${encodeURIComponent(q)}`),
 
-  // Privacy
-  toggleChannelPrivacy: (id, isPrivate) =>
-    request(`/channels/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
-  toggleDocumentPrivacy: (id, isPrivate) =>
-    request(`/documents/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
-  toggleStickyNotePrivacy: (id, isPrivate) =>
-    request(`/sticky-notes/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
-  toggleTaskPrivacy: (id, isPrivate) =>
-    request(`/tasks/${id}/privacy`, { method: "PATCH", body: JSON.stringify({ is_private: isPrivate }) }),
+  // Permissions
+  setItemPermissions: (itemType, id, visibility, editPermission) =>
+    request(`/${itemType}/${id}/permissions`, {
+      method: "PATCH",
+      body: JSON.stringify({ visibility, edit_permission: editPermission || undefined }),
+    }),
+  listItemAccess: (itemType, id) =>
+    request(`/${itemType}/${id}/access`),
+  grantItemAccess: (itemType, id, userId, permission = "view") =>
+    request(`/${itemType}/${id}/access`, {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId, permission }),
+    }),
+  revokeItemAccess: (itemType, id, userId) =>
+    request(`/${itemType}/${id}/access`, {
+      method: "DELETE",
+      body: JSON.stringify({ user_id: userId }),
+    }),
+  setAiAccess: (itemType, id, aiAccess) =>
+    request(`/${itemType}/${id}/ai-access`, {
+      method: "PATCH",
+      body: JSON.stringify({ ai_access: aiAccess }),
+    }),
 
   // Invites
   createInvite: (projectId, email, role = "editor") =>
@@ -369,4 +395,57 @@ export const api = {
     request(`/projects/${projectId}/ai/what-should-i-do`, { method: "POST" }),
   getThreadSnapshot: (threadId) =>
     request(`/threads/${threadId}/ai/snapshot`, { method: "POST" }),
+
+  // Market data
+  getQuote: (ticker) => request(`/market/quote/${encodeURIComponent(ticker)}`),
+  getQuotes: (tickers) => request(`/market/quotes?tickers=${encodeURIComponent(tickers.join(","))}`),
+  getPriceHistory: (ticker, range = "1y") =>
+    request(`/market/history/${encodeURIComponent(ticker)}?range=${range}`),
+
+  // Watchlist
+  listWatchlist: (projectId) => request(`/projects/${projectId}/watchlist`),
+  addToWatchlist: (projectId, ticker, note) =>
+    request(`/projects/${projectId}/watchlist`, {
+      method: "POST",
+      body: JSON.stringify({ ticker, note: note || undefined }),
+    }),
+  removeFromWatchlist: (itemId) => request(`/watchlist/${itemId}`, { method: "DELETE" }),
+
+  // Voting & decisions
+  getVoteStatus: (threadId) => request(`/threads/${threadId}/votes`),
+  castVote: (threadId, choice, comment) =>
+    request(`/threads/${threadId}/vote`, {
+      method: "PUT",
+      body: JSON.stringify({ choice, comment: comment || undefined }),
+    }),
+  withdrawVote: (threadId) => request(`/threads/${threadId}/vote`, { method: "DELETE" }),
+  closeVote: (threadId, note) =>
+    request(`/threads/${threadId}/vote/close`, {
+      method: "POST",
+      body: JSON.stringify({ note: note || undefined }),
+    }),
+  listPitchDecisions: (threadId) => request(`/threads/${threadId}/decisions`),
+  listFundDecisions: (projectId) => request(`/projects/${projectId}/decisions`),
+
+  // Portfolio
+  getPortfolio: (projectId) => request(`/projects/${projectId}/portfolio`),
+  openPosition: (projectId, threadId, weight, entryDate) =>
+    request(`/projects/${projectId}/positions`, {
+      method: "POST",
+      body: JSON.stringify({ thread_id: threadId, weight, entry_date: entryDate || undefined }),
+    }),
+  closePosition: (positionId, exitDate) =>
+    request(`/positions/${positionId}/close`, {
+      method: "POST",
+      body: JSON.stringify({ exit_date: exitDate || undefined }),
+    }),
+  deletePosition: (positionId) => request(`/positions/${positionId}`, { method: "DELETE" }),
+
+  // SEC filings & devil's advocate
+  getSecReport: (ticker) => request(`/market/sec/${encodeURIComponent(ticker)}`),
+  getCritique: (threadId) => request(`/threads/${threadId}/pitch/critique`),
+  runCritique: (threadId) => request(`/threads/${threadId}/pitch/critique`, { method: "POST" }),
+
+  draftPitch: (threadId) =>
+    request(`/threads/${threadId}/pitch/draft`, { method: "POST" }),
 };

@@ -8,11 +8,13 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from .db import SessionLocal
-from . import models
+from . import config, models
 
 # --- Config ---
-SECRET_KEY = os.getenv("JWT_SECRET", "dev-secret-change-me")
-ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+SECRET_KEY = config.JWT_SECRET
+# Fixed in code, never read from the environment: letting config choose the
+# algorithm opens the door to algorithm-confusion attacks on the token.
+ALGORITHM = "HS256"
 EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))  # 24 hours
 
 # --- Password hashing ---

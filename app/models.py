@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Text, UniqueConstraint, Boolean, JSON, Index
+from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Date, Text, UniqueConstraint, Boolean, JSON, Index, Float
 from sqlalchemy import true as sa_true
 from sqlalchemy.orm import relationship
 from datetime import datetime
@@ -30,6 +30,11 @@ class Project(Base):
     threads = relationship("Thread", back_populates="project", cascade="all, delete-orphan")
     members = relationship("ProjectMember", back_populates="project", cascade="all, delete-orphan")
 
+# A thread is a stock pitch: the fields below are returned with every thread
+PITCH_FIELDS = ("ticker", "direction", "stage", "thesis", "risks", "catalysts", "valuation")
+PITCH_STAGES = ("idea", "researching", "voting", "approved", "rejected", "in_portfolio", "closed")
+
+
 class Thread(Base):
     __tablename__ = "threads"
     id = Column(Integer, primary_key=True, index=True)
@@ -40,6 +45,18 @@ class Thread(Base):
     plan_summary = Column(Text, nullable=True)
     next_step = Column(Text, nullable=True)
     blocker_reason = Column(Text, nullable=True)
+    # --- Pitch ---
+    ticker = Column(String(12), nullable=True)  # e.g. "ASML"
+    direction = Column(String(10), nullable=False, default="long", server_default="long")  # long/short
+    stage = Column(String(20), nullable=False, default="idea", server_default="idea")  # see PITCH_STAGES
+    thesis = Column(Text, nullable=True)
+    risks = Column(Text, nullable=True)
+    catalysts = Column(Text, nullable=True)
+    valuation = Column(Text, nullable=True)
+    # Latest devil's-advocate critique: {verdict, challenges: [...], missing_research: [...]}
+    critique = Column(JSON, nullable=True)
+    critique_at = Column(DateTime, nullable=True)
+    critique_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     visibility = Column(String(20), nullable=False, default="all", server_default="all")  # all/editors/admins/private
     edit_permission = Column(String(20), nullable=False, default="editors", server_default="editors")  # editors/admins/owner_only
     ai_access = Column(Boolean, nullable=False, default=True, server_default=sa_true())
@@ -52,6 +69,11 @@ class Thread(Base):
     tasks = relationship("Task", back_populates="thread", cascade="all, delete-orphan")
     documents = relationship("Document", back_populates="thread", cascade="all, delete-orphan")
     owner = relationship("User", foreign_keys=[owner_id])
+    critique_by = relationship("User", foreign_keys=[critique_by_id])
+
+    def pitch_fields(self) -> dict:
+        return {f: getattr(self, f) for f in PITCH_FIELDS}
+
 
 class Channel(Base):
     __tablename__ = "channels"
@@ -76,6 +98,8 @@ class Message(Base):
     channel_id = Column(Integer, ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
     role = Column(String(20), nullable=False, default="user")  # "user" or "assistant"
     content = Column(Text, nullable=False)
+    # Who wrote a "user" message (null for AI replies and for messages from before this column existed)
+    author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     channel = relationship("Channel", back_populates="messages")
@@ -264,75 +288,76 @@ class ItemAccess(Base):
     granter = relationship("User", foreign_keys=[granted_by])
 
 
-class CalendarEvent(Base):
-    __tablename__ = "calendar_events"
-    id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
-    title = Column(String(300), nullable=False)
-    description = Column(Text, nullable=True)
-    event_type = Column(String(30), nullable=False, default="milestone")  # milestone/meeting/deadline/custom
-    event_date = Column(Date, nullable=False)
-    start_time = Column(String(5), nullable=True)   # "HH:MM" or null for all-day
-    end_time = Column(String(5), nullable=True)
-    color = Column(String(20), nullable=True)
-    created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-
-    project = relationship("Project")
-    created_by = relationship("User", foreign_keys=[created_by_id])
-    assignees = relationship("CalendarEventAssignee", back_populates="event", cascade="all, delete-orphan")
-
-
-class CalendarEventAssignee(Base):
-    __tablename__ = "calendar_event_assignees"
-    __table_args__ = (UniqueConstraint("event_id", "user_id"),)
-    id = Column(Integer, primary_key=True, index=True)
-    event_id = Column(Integer, ForeignKey("calendar_events.id", ondelete="CASCADE"), nullable=False)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-
-    event = relationship("CalendarEvent", back_populates="assignees")
-    user = relationship("User")
-
-
-class PersonalEvent(Base):
-    __tablename__ = "personal_events"
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    title = Column(String(300), nullable=False)
-    description = Column(Text, nullable=True)
-    event_date = Column(Date, nullable=False)
-    start_time = Column(String(5), nullable=True)
-    end_time = Column(String(5), nullable=True)
-    color = Column(String(20), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-
-    user = relationship("User")
-
-
-class GitHubConnection(Base):
-    __tablename__ = "github_connections"
-    id = Column(Integer, primary_key=True, index=True)
-    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, unique=True)
-    repo_owner = Column(String(100), nullable=False)
-    repo_name = Column(String(100), nullable=False)
-    access_token = Column(Text, nullable=False)
-    last_synced_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-
-    project = relationship("Project")
-
-
-class GitHubCommit(Base):
-    __tablename__ = "github_commits"
-    __table_args__ = (UniqueConstraint("project_id", "sha", name="uq_github_commits_project_sha"),)
+class WatchlistItem(Base):
+    """A ticker the fund is keeping an eye on but hasn't pitched yet."""
+    __tablename__ = "watchlist_items"
+    __table_args__ = (UniqueConstraint("project_id", "ticker", name="uq_watchlist_project_ticker"),)
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
-    sha = Column(String(40), nullable=False)
-    message = Column(Text, nullable=False)
-    author_name = Column(String(200), nullable=True)
-    author_email = Column(String(255), nullable=True)
-    committed_at = Column(DateTime, nullable=False)
-    url = Column(String(500), nullable=True)
+    ticker = Column(String(12), nullable=False)
+    note = Column(String(300), nullable=True)
+    added_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    project = relationship("Project")
+    added_by = relationship("User")
+
+
+class PitchVote(Base):
+    """One member's vote on a pitch while it is in the voting stage."""
+    __tablename__ = "pitch_votes"
+    __table_args__ = (UniqueConstraint("thread_id", "user_id", name="uq_pitch_vote_thread_user"),)
+    id = Column(Integer, primary_key=True, index=True)
+    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    choice = Column(String(10), nullable=False)  # buy/hold/pass
+    comment = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    user = relationship("User")
+
+
+class PitchDecision(Base):
+    """The record of a closed vote. Votes are snapshotted here, so a pitch can be re-voted later."""
+    __tablename__ = "pitch_decisions"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="CASCADE"), nullable=False, index=True)
+    outcome = Column(String(10), nullable=False)  # approved/rejected
+    buy_count = Column(Integer, nullable=False, default=0)
+    hold_count = Column(Integer, nullable=False, default=0)
+    pass_count = Column(Integer, nullable=False, default=0)
+    ballots = Column(JSON, nullable=False, default=list)  # [{name, choice, comment}]
+    note = Column(Text, nullable=True)
+    # Market snapshot when the vote closed, so the call can be scored later
+    ticker = Column(String(12), nullable=True)
+    direction = Column(String(10), nullable=True)
+    price = Column(Float, nullable=True)
+    currency = Column(String(10), nullable=True)
+    decided_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    thread = relationship("Thread")
+    decided_by = relationship("User")
+
+
+class Position(Base):
+    """A paper-portfolio position opened from an approved pitch.
+
+    Weight is the share of the fund's starting capital put into the position.
+    Prices are not stored: returns are computed from market history at the
+    entry and exit dates, so they stay correct after stock splits.
+    """
+    __tablename__ = "positions"
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    thread_id = Column(Integer, ForeignKey("threads.id", ondelete="SET NULL"), nullable=True, index=True)
+    ticker = Column(String(12), nullable=False)
+    direction = Column(String(10), nullable=False, default="long")  # long/short
+    weight = Column(Float, nullable=False)  # % of fund capital, 0-100
+    entry_date = Column(Date, nullable=False)
+    exit_date = Column(Date, nullable=True)
+    opened_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    thread = relationship("Thread")

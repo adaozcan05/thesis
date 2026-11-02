@@ -2,11 +2,10 @@
 OAuth2 provider configuration for Google and GitHub.
 """
 import os
+
 from authlib.integrations.starlette_client import OAuth
 
 oauth = OAuth()
-
-FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
 
 # --- Google (OpenID Connect) ---
 _google_client_id = os.getenv("GOOGLE_CLIENT_ID")

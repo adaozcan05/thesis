@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { api } from "../api";
-import PrivacyToggle from "./PrivacyToggle";
+import PermissionControl from "./PermissionControl";
 
 export default function DocumentEditor({ documentId, projectRole, currentUserId, onBack }) {
   const isViewer = projectRole === "viewer";
@@ -73,12 +73,13 @@ export default function DocumentEditor({ documentId, projectRole, currentUserId,
           placeholder="Document title..."
           readOnly={isViewer}
         />
-        {!isViewer && doc.created_by_id === currentUserId && (
-          <PrivacyToggle
+        {!isViewer && (
+          <PermissionControl
             itemId={documentId}
             itemType="document"
-            isPrivate={doc.is_private}
-            onToggled={(val) => setDoc((prev) => ({ ...prev, is_private: val }))}
+            visibility={doc.visibility || "all"}
+            editPermission={doc.edit_permission || "editors"}
+            onChanged={(perms) => setDoc((prev) => ({ ...prev, ...perms }))}
           />
         )}
         <div className="doc-save-status">

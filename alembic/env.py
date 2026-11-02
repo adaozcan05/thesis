@@ -13,7 +13,8 @@ config = context.config
 config.set_main_option("sqlalchemy.url", os.environ["DATABASE_URL"])
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Keep the app's own loggers working when migrations run at startup
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Import all models so autogenerate can detect them
 from app.db import Base

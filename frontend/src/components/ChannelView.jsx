@@ -4,6 +4,7 @@ import { api } from "../api";
 import { useToast } from "./Toast";
 import { SkeletonMessages } from "./ui/Skeleton";
 import EmptyState from "./ui/EmptyState";
+import Icon from "./Icon";
 
 const POLL_INTERVAL = 3000;
 const PAGE_SIZE = 50;
@@ -84,7 +85,6 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
     setLoadingMore(false);
   };
 
-  // Polling interval
   useEffect(() => {
     if (!channelId) return;
     pollingRef.current = setInterval(pollForNew, POLL_INTERVAL);
@@ -99,8 +99,8 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
     if (scrollToMessageId && messageRefs.current[scrollToMessageId]) {
       const el = messageRefs.current[scrollToMessageId];
       el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.classList.add("message-highlight");
-      setTimeout(() => el.classList.remove("message-highlight"), 2000);
+      el.classList.add("cv-msg-highlight");
+      setTimeout(() => el.classList.remove("cv-msg-highlight"), 2000);
       onScrollComplete?.();
     }
   }, [scrollToMessageId, messages, onScrollComplete]);
@@ -111,8 +111,7 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
     setUploading(true);
     setError(null);
     try {
-      const attachment = await api.uploadFile(channelId, file);
-      // Reload messages to get the new message with attachment
+      await api.uploadFile(channelId, file);
       const msgs = await api.listMessages(channelId, { limit: PAGE_SIZE });
       setMessages(msgs);
       if (msgs.length > 0) {
@@ -157,7 +156,6 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
       } catch (err) {
         abortRef.current = null;
         if (err.name === "AbortError") {
-          // Stream was stopped by user — keep partial content as a message
           setStreamingContent("");
         } else {
           setError(err.message);
@@ -209,11 +207,11 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
 
   if (!channelId)
     return (
-      <div className="channel-content">
+      <div className="cv">
         <EmptyState
           icon={"\u{1F4AC}"}
           title="No channel selected"
-          description="Select a thread and channel to start, or create a new one with the + button."
+          description="Select a pitch and channel to start, or create a new one with the + button."
         />
       </div>
     );
@@ -221,13 +219,13 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
   const isAiChat = channelType === "ai_chat";
 
   return (
-    <div className="channel-content">
-      <div className="messages">
+    <div className="cv">
+      <div className="cv-feed">
         {loading && <SkeletonMessages />}
-        {error && <p className="panel-error">{error}</p>}
+        {error && <p className="cv-error">{error}</p>}
         {hasMore && (
-          <div className="load-more">
-            <button className="load-more-btn" onClick={loadMore} disabled={loadingMore}>
+          <div className="cv-load-more">
+            <button className="cv-load-more-btn" onClick={loadMore} disabled={loadingMore}>
               {loadingMore ? "Loading..." : "Load older messages"}
             </button>
           </div>
@@ -236,130 +234,162 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
           <EmptyState
             icon={isAiChat ? "\u{1F916}" : "\u{1F4DD}"}
             title={isAiChat ? "Start a conversation" : "Start taking notes"}
-            description={isAiChat ? "Ask AI anything about your project. It has context from all channels in this thread." : "Add notes, links, or anything you want to remember."}
+            description={isAiChat ? "Ask the AI analyst anything. It has context from all the research in this pitch." : "Add notes, links, or anything you want to remember."}
           />
         )}
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            ref={(el) => (messageRefs.current[m.id] = el)}
-            className={`message ${isAiChat ? `message-${m.role}` : ""}`}
-          >
-            {isAiChat && (
-              <span className="message-role">
-                {m.role === "assistant" ? "AI" : "You"}
-              </span>
-            )}
-            {editingId === m.id ? (
-              <div className="message-edit-form">
-                <input
-                  className="message-edit-input"
-                  value={editContent}
-                  onChange={(e) => setEditContent(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleEditSave(m.id);
-                    if (e.key === "Escape") setEditingId(null);
-                  }}
-                  maxLength={10000}
-                  autoFocus
-                />
-                <div className="message-edit-actions">
-                  <button className="msg-edit-save" onClick={() => handleEditSave(m.id)}>Save</button>
-                  <button className="msg-edit-cancel" onClick={() => setEditingId(null)}>Cancel</button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <span className="message-content">
-                  {isAiChat && m.role === "assistant" ? (
-                    <ReactMarkdown>{m.content}</ReactMarkdown>
+
+        {messages.map((m) => {
+          const isUser = m.role === "user";
+          const isAssistant = m.role === "assistant";
+
+          return (
+            <div
+              key={m.id}
+              ref={(el) => (messageRefs.current[m.id] = el)}
+              className={`cv-msg ${isAiChat && isUser ? "cv-msg-user" : ""} ${isAiChat && isAssistant ? "cv-msg-ai" : ""}`}
+            >
+              {/* Avatar */}
+              {isAiChat && (
+                <div className={`cv-msg-avatar ${isAssistant ? "cv-msg-avatar-ai" : ""}`}>
+                  {isAssistant ? (
+                    <Icon name="memory" className="cv-msg-avatar-icon" />
                   ) : (
-                    m.content
+                    <span>{(m.sender_email || "U")[0].toUpperCase()}</span>
                   )}
-                </span>
-                {m.attachments?.length > 0 && (
-                  <div className="message-attachments">
-                    {m.attachments.map((att) => (
-                      <a
-                        key={att.id}
-                        href={api.getAttachmentUrl(att.id)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="attachment-link"
-                      >
-                        {att.content_type.startsWith("image/") ? (
-                          <img
-                            src={api.getAttachmentUrl(att.id)}
-                            alt={att.filename}
-                            className="attachment-image"
-                          />
-                        ) : (
-                          <span className="attachment-file">
-                            {att.filename} ({(att.size / 1024).toFixed(1)}KB)
-                          </span>
-                        )}
-                      </a>
-                    ))}
-                  </div>
+                </div>
+              )}
+
+              <div className="cv-msg-body">
+                {/* Role label */}
+                {isAiChat && (
+                  <span className={`cv-msg-role ${isAssistant ? "cv-msg-role-ai" : ""}`}>
+                    {isAssistant ? "Cortex AI" : "You"}
+                  </span>
                 )}
-                <span className="message-meta">
-                  <span className="message-id">#{m.id}</span>
-                  <span className="message-time">
-                    {new Date(m.created_at).toLocaleTimeString()}
-                  </span>
-                  <span className="message-actions">
-                    {m.role === "user" && (
-                      <button
-                        className="msg-action-btn"
-                        onClick={() => { setEditingId(m.id); setEditContent(m.content); }}
-                        title="Edit"
-                      >
-                        edit
-                      </button>
+
+                {/* Content */}
+                {editingId === m.id ? (
+                  <div className="cv-msg-edit">
+                    <input
+                      className="cv-msg-edit-input"
+                      value={editContent}
+                      onChange={(e) => setEditContent(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleEditSave(m.id);
+                        if (e.key === "Escape") setEditingId(null);
+                      }}
+                      maxLength={10000}
+                      autoFocus
+                    />
+                    <div className="cv-msg-edit-actions">
+                      <button className="cv-msg-edit-save" onClick={() => handleEditSave(m.id)}>Save</button>
+                      <button className="cv-msg-edit-cancel" onClick={() => setEditingId(null)}>Cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className={`cv-msg-bubble ${isAssistant ? "cv-msg-bubble-ai" : ""}`}>
+                      {isAiChat && isAssistant ? (
+                        <ReactMarkdown>{m.content}</ReactMarkdown>
+                      ) : (
+                        <p>{m.content}</p>
+                      )}
+                    </div>
+
+                    {m.attachments?.length > 0 && (
+                      <div className="cv-msg-attachments">
+                        {m.attachments.map((att) => (
+                          <a
+                            key={att.id}
+                            href={api.getAttachmentUrl(att.id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="cv-msg-att"
+                          >
+                            {att.content_type.startsWith("image/") ? (
+                              <img src={api.getAttachmentUrl(att.id)} alt={att.filename} className="cv-msg-att-img" />
+                            ) : (
+                              <span className="cv-msg-att-file">
+                                <Icon name="attach_file" />
+                                {att.filename} ({(att.size / 1024).toFixed(1)}KB)
+                              </span>
+                            )}
+                          </a>
+                        ))}
+                      </div>
                     )}
-                    <button
-                      className="msg-action-btn msg-action-delete"
-                      onClick={() => handleDelete(m.id)}
-                      title="Delete"
-                    >
-                      del
-                    </button>
-                  </span>
-                </span>
-              </>
-            )}
-          </div>
-        ))}
+
+                    <div className="cv-msg-meta">
+                      <span className="cv-msg-time">
+                        {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      <span className="cv-msg-actions">
+                        {m.role === "user" && (
+                          <button
+                            className="cv-msg-action-btn"
+                            onClick={() => { setEditingId(m.id); setEditContent(m.content); }}
+                            title="Edit"
+                          >
+                            <Icon name="edit" />
+                          </button>
+                        )}
+                        <button
+                          className="cv-msg-action-btn cv-msg-action-del"
+                          onClick={() => handleDelete(m.id)}
+                          title="Delete"
+                        >
+                          <Icon name="delete" />
+                        </button>
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Streaming AI response */}
         {streamingContent && (
-          <div className="message message-assistant">
-            <span className="message-role">AI</span>
-            <span className="message-content">
-              <ReactMarkdown>{streamingContent}</ReactMarkdown>
-              <span className="streaming-cursor" />
-            </span>
+          <div className="cv-msg cv-msg-ai">
+            <div className="cv-msg-avatar cv-msg-avatar-ai">
+              <Icon name="memory" className="cv-msg-avatar-icon" />
+            </div>
+            <div className="cv-msg-body">
+              <span className="cv-msg-role cv-msg-role-ai">Cortex AI</span>
+              <div className="cv-msg-bubble cv-msg-bubble-ai">
+                <ReactMarkdown>{streamingContent}</ReactMarkdown>
+                <span className="cv-streaming-cursor" />
+              </div>
+            </div>
           </div>
         )}
+
+        {/* Typing indicator */}
         {sending && isAiChat && !streamingContent && (
-          <div className="typing-indicator">
-            <span></span><span></span><span></span>
+          <div className="cv-typing">
+            <span /><span /><span />
           </div>
         )}
+
+        {/* Stop button */}
         {sending && isAiChat && streamingContent && (
-          <button
-            className="stop-generating-btn"
-            onClick={() => abortRef.current?.abort()}
-          >
+          <button className="cv-stop-btn" onClick={() => abortRef.current?.abort()}>
+            <Icon name="stop_circle" />
             Stop generating
           </button>
         )}
+
         <div ref={bottomRef} />
       </div>
+
+      {/* Input bar */}
       {isViewer ? (
-        <div className="message-form viewer-notice">
-          <span>You have view-only access to this project.</span>
+        <div className="cv-input-bar cv-viewer">
+          <span>You have view-only access to this fund.</span>
         </div>
       ) : (
-        <form onSubmit={handleSend} className="message-form">
+        <form onSubmit={handleSend} className="cv-input-bar">
           <input
             ref={fileInputRef}
             type="file"
@@ -369,22 +399,23 @@ export default function ChannelView({ channelId, channelType, projectRole, scrol
           />
           <button
             type="button"
-            className="attach-btn"
+            className="cv-input-btn"
             onClick={() => fileInputRef.current?.click()}
             disabled={sending || uploading}
             title="Attach file"
           >
-            {uploading ? "..." : "\uD83D\uDCCE"}
+            <Icon name="attach_file" />
           </button>
           <input
+            className="cv-input-text"
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder={isAiChat ? "Message AI..." : "Add a note..."}
+            placeholder={isAiChat ? "Message Cortex AI..." : "Add a note..."}
             maxLength={10000}
             disabled={sending}
           />
-          <button type="submit" disabled={sending}>
-            {sending ? "..." : "\u2191"}
+          <button type="submit" className="cv-input-send" disabled={sending || !content.trim()}>
+            <Icon name="arrow_upward" />
           </button>
         </form>
       )}

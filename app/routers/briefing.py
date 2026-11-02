@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, get_db
 from ..dependencies import _require_role
+from ..access import load_user_grants
 from ..services.ai_service import openai_client, generate_briefing, generate_daily_summary
 from .. import models, schemas
 
@@ -20,8 +21,9 @@ def get_briefing(
 ):
     if not openai_client:
         raise HTTPException(status_code=503, detail="AI features are disabled")
-    _require_role(project_id, current_user, db, "viewer")
-    result = generate_briefing(project_id, db)
+    project, membership = _require_role(project_id, current_user, db, "viewer")
+    grants = load_user_grants(db, current_user.id)
+    result = generate_briefing(project_id, db, user=current_user, membership=membership, grants=grants)
     sections = [
         schemas.BriefingSection(title=s["title"], items=s.get("items", []))
         for s in result.get("sections", [])
@@ -42,8 +44,9 @@ def get_daily_summary(
 ):
     if not openai_client:
         raise HTTPException(status_code=503, detail="AI features are disabled")
-    _require_role(project_id, current_user, db, "viewer")
-    result = generate_daily_summary(project_id, db)
+    project, membership = _require_role(project_id, current_user, db, "viewer")
+    grants = load_user_grants(db, current_user.id)
+    result = generate_daily_summary(project_id, db, user=current_user, membership=membership, grants=grants)
     return schemas.DailySummaryResponse(
         generated_at=datetime.utcnow(),
         summary_markdown=result.get("summary_markdown", ""),

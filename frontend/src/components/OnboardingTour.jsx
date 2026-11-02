@@ -2,18 +2,18 @@ import { useState, useEffect } from "react";
 
 const STEPS = [
   {
-    title: "Welcome to Project Brain!",
+    title: "Welcome to Thesis!",
     text: "Let's take a quick tour of the key features.",
     target: null,
   },
   {
-    title: "Create a Project",
-    text: "Start by creating your first project. Each project is a workspace for organizing your ideas with AI.",
+    title: "Create your fund",
+    text: "Start by creating a fund for your investment club or research team. Everyone you invite works on its pitches together.",
     target: ".create-form",
   },
   {
-    title: "Threads & Channels",
-    text: "Inside each project, create threads for different topics. Each thread has AI chat and note channels.",
+    title: "Pitches",
+    text: "Each stock idea is a pitch: add research, let the AI draft the thesis, risks and catalysts, then move it to a vote.",
     target: ".sidebar-threads",
   },
   {
@@ -23,12 +23,12 @@ const STEPS = [
   },
   {
     title: "Search & Export",
-    text: "Use the search bar (Cmd+K) to find messages across your project. Export your data anytime.",
+    text: "Use the search bar (Cmd+K) to find research across every pitch in your fund.",
     target: ".search-bar",
   },
   {
     title: "You're all set!",
-    text: "Start by creating a project below. Double-click names to rename them. Enjoy!",
+    text: "Start by creating a fund below. Happy hunting!",
     target: null,
   },
 ];

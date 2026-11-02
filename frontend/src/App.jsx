@@ -19,9 +19,11 @@ import ActivityFeed from "./components/ActivityFeed";
 import OnboardingTour from "./components/OnboardingTour";
 import InviteAcceptPage from "./components/InviteAcceptPage";
 import AdminPanel from "./components/AdminPanel";
+import PitchPage from "./components/PitchPage";
 import CommandPalette from "./components/CommandPalette";
 import ThreadAISnapshot from "./components/ThreadAISnapshot";
 import "./index.css";
+import "./pitch.css";
 
 function App() {
   const [authScreen, setAuthScreen] = useState("landing"); // "landing" | "login" | "register"
@@ -51,7 +53,7 @@ function App() {
     projects, projectId, projectName, projectRole,
     view, channelId, threadId, documentId, channelType, channels,
     scrollToMessageId,
-    fetchProjects, selectProject, goHome, openChat, openDocument,
+    fetchProjects, selectProject, goHome, openChat, openDocument, openThread,
     backToBoard, showAdmin, setChannelId, setChannelType, setChannels,
     setScrollToMessageId, resumeChat, reset,
   } = useProjectStore();
@@ -151,7 +153,7 @@ function App() {
   }
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout ${sidebarCollapsed ? "sb-is-collapsed" : ""}`}>
       <Sidebar
         user={user}
         projects={projects}
@@ -223,6 +225,15 @@ function App() {
               onScrollComplete={() => setScrollToMessageId(null)}
             />
           </div>
+        )}
+
+        {view === "thread" && threadId && projectId && (
+          <PitchPage
+            threadId={threadId}
+            projectId={projectId}
+            projectName={projectName}
+            projectRole={projectRole}
+          />
         )}
 
         {view === "document" && documentId && (

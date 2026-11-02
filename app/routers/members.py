@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -22,6 +23,7 @@ def list_members(request: Request, project_id: int, current_user: models.User = 
         user = db.get(models.User, m.user_id)
         result.append(schemas.MemberOut(
             id=m.id, user_id=m.user_id, email=user.email,
+            display_name=user.display_name,
             role=m.role, joined_at=m.joined_at,
         ))
     return result
@@ -70,8 +72,8 @@ def change_member_role(request: Request, project_id: int, member_id: int, payloa
         raise HTTPException(status_code=404, detail="Member not found")
     if member.role == "owner":
         raise HTTPException(status_code=400, detail="Cannot change the owner's role")
-    if my_membership.role != "owner" and payload.role == "admin":
-        raise HTTPException(status_code=403, detail="Only the owner can promote to admin")
+    if my_membership.role != "owner" and (payload.role == "admin" or member.role == "admin"):
+        raise HTTPException(status_code=403, detail="Only the owner can promote or demote admins")
     member.role = payload.role
     db.commit()
     return {"detail": "Role updated"}
@@ -79,7 +81,7 @@ def change_member_role(request: Request, project_id: int, member_id: int, payloa
 
 @router.delete("/projects/{project_id}/members/{member_id}", status_code=204)
 def remove_member(request: Request, project_id: int, member_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_role(project_id, current_user, db, "admin")
+    project, my_membership = _require_role(project_id, current_user, db, "admin")
     member = (
         db.query(models.ProjectMember)
         .filter(
@@ -92,6 +94,8 @@ def remove_member(request: Request, project_id: int, member_id: int, current_use
         raise HTTPException(status_code=404, detail="Member not found")
     if member.role == "owner":
         raise HTTPException(status_code=400, detail="Cannot remove the project owner")
+    if member.role == "admin" and my_membership.role != "owner":
+        raise HTTPException(status_code=403, detail="Only the owner can remove an admin")
     db.delete(member)
     db.commit()
 
@@ -130,16 +134,18 @@ def transfer_ownership(request: Request, project_id: int, payload: schemas.Trans
 
 @router.get("/users/search", response_model=List[schemas.UserSearchOut])
 def search_users(request: Request, q: str, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if not q or len(q.strip()) < 2:
+    """People you share a fund with whose email matches, plus anyone whose email you type exactly.
+    Partial matches across all users would let anyone harvest every registered email."""
+    q = (q or "").strip()
+    if len(q) < 2:
         return []
-    term = f"%{q.strip()}%"
-    users = (
+    my_funds = db.query(models.ProjectMember.project_id).filter(models.ProjectMember.user_id == current_user.id)
+    colleagues = (
         db.query(models.User)
-        .filter(models.User.email.ilike(term))
-        .limit(10)
-        .all()
+        .join(models.ProjectMember, models.ProjectMember.user_id == models.User.id)
+        .filter(models.ProjectMember.project_id.in_(my_funds), models.User.email.ilike(f"%{q}%"))
+        .distinct().limit(10).all()
     )
-    return [
-        schemas.UserSearchOut(id=u.id, email=u.email, display_name=u.display_name)
-        for u in users
-    ]
+    exact = db.query(models.User).filter(func.lower(models.User.email) == q.lower()).first()
+    users = colleagues + ([exact] if exact and exact not in colleagues else [])
+    return [schemas.UserSearchOut(id=u.id, email=u.email, display_name=u.display_name) for u in users]

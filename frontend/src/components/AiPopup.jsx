@@ -42,28 +42,28 @@ export default function AiPopup({ projectId, onClose, onCitationClick }) {
       <div className="ai-suggestions">
         <button
           className="ai-suggestion-btn"
-          onClick={() => askSuggestion("What happened recently in this project? Give a brief summary of recent activity and key updates.")}
+          onClick={() => askSuggestion("What happened recently in this fund? Summarise new research, stage changes and key updates across our pitches.")}
           disabled={loading}
         >
           What happened lately?
         </button>
         <button
           className="ai-suggestion-btn"
-          onClick={() => askSuggestion("What are the key decisions that have been made in this project?")}
+          onClick={() => askSuggestion("What investment decisions has the fund made, and why?")}
           disabled={loading}
         >
           Key decisions
         </button>
         <button
           className="ai-suggestion-btn"
-          onClick={() => askSuggestion("What are the open questions or unresolved issues in this project?")}
+          onClick={() => askSuggestion("Which open research questions are blocking our pitches?")}
           disabled={loading}
         >
           Open questions
         </button>
         <button
           className="ai-suggestion-btn"
-          onClick={() => askSuggestion("Are there any contradictions or conflicts in the project discussions?")}
+          onClick={() => askSuggestion("Do any of our pitches contradict each other, or rely on conflicting assumptions?")}
           disabled={loading}
         >
           Find contradictions
@@ -99,7 +99,7 @@ export default function AiPopup({ projectId, onClose, onCitationClick }) {
         {!loading && !answer && (
           <EmptyState
             icon={"\u{2728}"}
-            title="Ask about your project"
+            title="Ask about your fund"
             description="Pick a suggestion above or type your own question to get AI insights."
           />
         )}
@@ -109,7 +109,7 @@ export default function AiPopup({ projectId, onClose, onCitationClick }) {
         <input
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask anything about this project..."
+          placeholder="Ask anything about this fund's research..."
           maxLength={2000}
           disabled={loading}
         />

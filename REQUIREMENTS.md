@@ -1,6 +1,6 @@
-# Project Brain — Security Requirements
+# Thesis — Security Requirements
 
-This document defines the security requirements for the Project Brain backend.
+This document defines the security requirements for the Thesis backend.
 Every developer (human or AI) must follow these rules when writing or modifying code.
 
 ---
@@ -72,6 +72,8 @@ Every developer (human or AI) must follow these rules when writing or modifying 
 |-------------------|------------------------------|----------|
 | `DATABASE_URL`    | PostgreSQL connection string | Yes      |
 | `OPENAI_API_KEY`  | OpenAI API key               | Yes      |
+| `JWT_SECRET`      | Signs login tokens (≥32 chars) | Yes    |
+| `SESSION_SECRET`  | Signs OAuth state cookies (≥32 chars) | Yes |
 
 ### Key Rotation
 - When rotating keys, update `.env` and restart the server.
@@ -81,13 +83,13 @@ Every developer (human or AI) must follow these rules when writing or modifying 
 
 ## 4. General OWASP Best Practices
 
-- [ ] **Error handling**: Never expose stack traces or internal details in API responses.
-- [ ] **CORS**: Configure allowed origins explicitly before deploying a frontend.
+- [x] **Error handling**: Never expose stack traces or internal details in API responses.
+- [x] **CORS**: Configure allowed origins explicitly before deploying a frontend (`CORS_ORIGINS`).
 - [ ] **HTTPS**: Enforce HTTPS in production (handled at reverse proxy level).
-- [ ] **Headers**: Add security headers (`X-Content-Type-Options`, `X-Frame-Options`) before production.
+- [x] **Headers**: Add security headers (`X-Content-Type-Options`, `X-Frame-Options`) before production.
 - [ ] **Dependency audit**: Run `pip audit` periodically to check for vulnerable packages.
-- [ ] **SQL injection**: Always use ORM parameterized queries — never raw string SQL.
-- [ ] **Authentication**: Add auth before any public deployment (Phase 3+).
+- [x] **SQL injection**: Always use ORM parameterized queries — never raw string SQL.
+- [x] **Authentication**: Add auth before any public deployment (Phase 3+).
 
 ---
 
@@ -99,3 +101,12 @@ When adding a new endpoint, verify:
 3. Response schema only exposes intended fields.
 4. Errors return generic messages (no internal details).
 5. No secrets are logged or returned.
+
+---
+
+## 6. Verification
+
+`tests/test_security.py` contains a regression test for each finding of the
+security review (password reset, forged tokens, weak secrets, private items
+leaking through side doors, message ownership, user search, invites, admin
+roles, rate limits, headers). Run `pytest` before every release.

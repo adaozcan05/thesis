@@ -75,7 +75,7 @@ export default function InviteAcceptPage({ token, isLoggedIn, onLogin, onAccepte
   return (
     <div className="invite-page">
       <div className="invite-card">
-        <h2>Project Invite</h2>
+        <h2>Fund invite</h2>
         <p className="invite-project">{info?.project_name}</p>
         <p className="invite-detail">Role: <strong>{info?.role}</strong></p>
         {info?.invited_by_email && <p className="invite-detail">Invited by: {info.invited_by_email}</p>}
