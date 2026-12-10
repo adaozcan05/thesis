@@ -34,15 +34,15 @@ _recreate_test_db()
 os.environ["DATABASE_URL"] = _test_url.render_as_string(hide_password=False)
 os.environ["APP_ENV"] = "development"
 
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from app.dependencies import limiter  # noqa: E402
-from app.main import app  # noqa: E402
+from app.dependencies import limiter
+from app.main import app
 
 
 @pytest.fixture(scope="session")
 def client():
-    with TestClient(app) as c:  # runs the startup hook, which applies migrations
+    with TestClient(app) as c:  # app startup applies the migrations
         limiter.enabled = False  # rate limits get their own test
         yield c
 

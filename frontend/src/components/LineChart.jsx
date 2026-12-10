@@ -93,10 +93,10 @@ export default function LineChart({ dates, series, formatValue, formatTick = for
     : "";
 
   return (
-    <div className="pc" ref={wrapRef}>
+    <div className="chart" ref={wrapRef}>
       {geo && (
         <svg
-          className="pc-svg" width={width} height={HEIGHT}
+          className="chart-svg" width={width} height={HEIGHT}
           role="img" aria-label={`${summary} Use the left and right arrow keys to read values by date.`} tabIndex={0}
           onPointerMove={(e) => setActive(indexAt(e.clientX))}
           onPointerLeave={() => setActive(null)}
@@ -105,30 +105,30 @@ export default function LineChart({ dates, series, formatValue, formatTick = for
         >
           {geo.yTicks.map((t) => (
             <g key={t.v}>
-              <line className="pc-grid" x1={MARGIN.left} x2={MARGIN.left + geo.innerW} y1={t.y} y2={t.y} />
-              <text className="pc-tick" x={MARGIN.left + geo.innerW + 8} y={t.y} dominantBaseline="middle">{formatTick(t.v)}</text>
+              <line className="chart-grid" x1={MARGIN.left} x2={MARGIN.left + geo.innerW} y1={t.y} y2={t.y} />
+              <text className="chart-tick" x={MARGIN.left + geo.innerW + 8} y={t.y} dominantBaseline="middle">{formatTick(t.v)}</text>
             </g>
           ))}
           {baseline != null && (
-            <line className="pc-baseline" x1={MARGIN.left} x2={MARGIN.left + geo.innerW} y1={geo.y(baseline)} y2={geo.y(baseline)} />
+            <line className="chart-baseline" x1={MARGIN.left} x2={MARGIN.left + geo.innerW} y1={geo.y(baseline)} y2={geo.y(baseline)} />
           )}
           {geo.xTicks.map((t, k) => (
-            <text key={t.i} className="pc-tick" x={t.x} y={HEIGHT - 6}
+            <text key={t.i} className="chart-tick" x={t.x} y={HEIGHT - 6}
               textAnchor={k === 0 ? "start" : k === geo.xTicks.length - 1 ? "end" : "middle"}>
               {t.label}
             </text>
           ))}
-          {geo.areaPath && <path className="pc-area" d={geo.areaPath} style={{ fill: series[0].color }} />}
+          {geo.areaPath && <path className="chart-area" d={geo.areaPath} style={{ fill: series[0].color }} />}
           {/* Draw later series first so the primary series sits on top */}
           {[...series].reverse().map((s) => {
             const i = series.indexOf(s);
-            return <path key={s.id} className="pc-line" d={geo.paths[i]} style={{ stroke: s.color }} />;
+            return <path key={s.id} className="chart-line" d={geo.paths[i]} style={{ stroke: s.color }} />;
           })}
           {hovered && (
             <g>
-              <line className="pc-crosshair" x1={geo.x(active)} x2={geo.x(active)} y1={MARGIN.top} y2={geo.baseY} />
+              <line className="chart-crosshair" x1={geo.x(active)} x2={geo.x(active)} y1={MARGIN.top} y2={geo.baseY} />
               {series.map((s) => (
-                <circle key={s.id} className="pc-dot" cx={geo.x(active)} cy={geo.y(s.values[active])} r={4.5} style={{ fill: s.color }} />
+                <circle key={s.id} className="chart-dot" cx={geo.x(active)} cy={geo.y(s.values[active])} r={4.5} style={{ fill: s.color }} />
               ))}
             </g>
           )}
@@ -136,7 +136,7 @@ export default function LineChart({ dates, series, formatValue, formatTick = for
       )}
       {hovered && (
         <div
-          className="pc-tooltip"
+          className="chart-tooltip"
           style={{
             left: Math.min(Math.max(geo.x(active), 80), width - MARGIN.right - 80),
             top: Math.max(Math.min(...series.map((s) => geo.y(s.values[active]))) - 28 - 22 * series.length, 0),
@@ -147,8 +147,8 @@ export default function LineChart({ dates, series, formatValue, formatTick = for
             <strong>{formatValue(series[0].values[active])}</strong>
           ) : (
             series.map((s) => (
-              <div key={s.id} className="pc-tip-row">
-                <i className="pc-tip-key" style={{ background: s.color }} />
+              <div key={s.id} className="chart-tip-row">
+                <i className="chart-key" style={{ background: s.color }} />
                 <strong>{formatValue(s.values[active])}</strong>
                 <span>{s.label}</span>
               </div>

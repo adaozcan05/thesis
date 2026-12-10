@@ -31,21 +31,21 @@ def settle(page: Page, ms: int = 1500):
 
 def open_fund(page: Page, app: str):
     page.goto(app)
-    page.locator(".sb").get_by_text(FUND, exact=True).first.click()
-    page.locator(".pt-title", has_text="Pitches").wait_for()
+    page.locator(".sidebar").get_by_text(FUND, exact=True).first.click()
+    page.locator(".masthead h1", has_text="Pitches").wait_for()
     settle(page)
 
 
 def open_tab(page: Page, label: str):
-    page.locator(".sb-nav-item", has_text=label).first.click()
-    page.locator(".pt-title", has_text=label).wait_for()
+    page.locator(".nav-item", has_text=label).first.click()
+    page.locator(".masthead h1", has_text=label).wait_for()
     settle(page, 2500)
 
 
 def open_pitch(page: Page, company: str):
     page.get_by_role("tab", name="All").click()
-    page.locator(".pt-card", has_text=company).first.click()
-    page.locator(".pp-company", has_text=company).wait_for()
+    page.locator(".pitch-table tbody tr", has_text=company).first.click()
+    page.locator(".pitch-identity h1", has_text=company).wait_for()
     settle(page, 3000)
 
 
@@ -87,7 +87,6 @@ def main():
             ctx = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
             ctx.add_init_script(
                 f"localStorage.setItem('token', {token!r}); localStorage.setItem('theme', {theme!r});"
-                "localStorage.setItem('onboarding_done', '1');"
             )
             page = ctx.new_page()
             open_fund(page, args.app)
@@ -100,10 +99,10 @@ def main():
 
                 open_pitch(page, "NVIDIA")
                 shot(page, "pitch")
-                section_shot(page, page.locator(".sec"), "financials")
+                section_shot(page, page.locator("section[aria-labelledby=fin-title]"), "financials")
                 # The pitch page scrolls inside its own container, so capture what's on screen
                 # from the top of the section rather than the whole (taller than the window) element
-                section_shot(page, page.locator(".da"), "devils-advocate")
+                section_shot(page, page.locator(".critique"), "devils-advocate")
 
                 open_fund(page, args.app)
                 open_tab(page, "Watchlist")

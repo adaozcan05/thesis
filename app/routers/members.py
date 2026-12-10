@@ -1,17 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import func
-from sqlalchemy.orm import Session
-from typing import List
 
-from ..auth import get_current_user, get_db
-from ..dependencies import _require_role
 from .. import models, schemas
+from ..auth import CurrentUser, SessionDep
+from ..dependencies import _require_role
 
 router = APIRouter(tags=["members"])
 
 
-@router.get("/projects/{project_id}/members", response_model=List[schemas.MemberOut])
-def list_members(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.get("/projects/{project_id}/members", response_model=list[schemas.MemberOut])
+def list_members(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "viewer")
     members = (
         db.query(models.ProjectMember)
@@ -30,7 +28,7 @@ def list_members(request: Request, project_id: int, current_user: models.User = 
 
 
 @router.post("/projects/{project_id}/members", response_model=schemas.MemberOut)
-def invite_member(request: Request, project_id: int, payload: schemas.MemberInviteRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def invite_member(request: Request, project_id: int, payload: schemas.MemberInviteRequest, current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "admin")
     target_user = db.query(models.User).filter(models.User.email == payload.email).first()
     if not target_user:
@@ -58,8 +56,8 @@ def invite_member(request: Request, project_id: int, payload: schemas.MemberInvi
 
 
 @router.patch("/projects/{project_id}/members/{member_id}/role")
-def change_member_role(request: Request, project_id: int, member_id: int, payload: schemas.RoleUpdateRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    project, my_membership = _require_role(project_id, current_user, db, "admin")
+def change_member_role(request: Request, project_id: int, member_id: int, payload: schemas.RoleUpdateRequest, current_user: CurrentUser, db: SessionDep):
+    _, my_membership = _require_role(project_id, current_user, db, "admin")
     member = (
         db.query(models.ProjectMember)
         .filter(
@@ -80,8 +78,8 @@ def change_member_role(request: Request, project_id: int, member_id: int, payloa
 
 
 @router.delete("/projects/{project_id}/members/{member_id}", status_code=204)
-def remove_member(request: Request, project_id: int, member_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    project, my_membership = _require_role(project_id, current_user, db, "admin")
+def remove_member(request: Request, project_id: int, member_id: int, current_user: CurrentUser, db: SessionDep):
+    _, my_membership = _require_role(project_id, current_user, db, "admin")
     member = (
         db.query(models.ProjectMember)
         .filter(
@@ -101,8 +99,8 @@ def remove_member(request: Request, project_id: int, member_id: int, current_use
 
 
 @router.post("/projects/{project_id}/leave")
-def leave_project(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    project, membership = _require_role(project_id, current_user, db, "viewer")
+def leave_project(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
+    _, membership = _require_role(project_id, current_user, db, "viewer")
     if membership.role == "owner":
         raise HTTPException(status_code=400, detail="Owner cannot leave. Transfer ownership first.")
     db.delete(membership)
@@ -111,7 +109,7 @@ def leave_project(request: Request, project_id: int, current_user: models.User =
 
 
 @router.post("/projects/{project_id}/transfer")
-def transfer_ownership(request: Request, project_id: int, payload: schemas.TransferOwnershipRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def transfer_ownership(request: Request, project_id: int, payload: schemas.TransferOwnershipRequest, current_user: CurrentUser, db: SessionDep):
     project, my_membership = _require_role(project_id, current_user, db, "owner")
     target_membership = (
         db.query(models.ProjectMember)
@@ -132,8 +130,8 @@ def transfer_ownership(request: Request, project_id: int, payload: schemas.Trans
     return {"detail": "Ownership transferred"}
 
 
-@router.get("/users/search", response_model=List[schemas.UserSearchOut])
-def search_users(request: Request, q: str, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.get("/users/search", response_model=list[schemas.UserSearchOut])
+def search_users(request: Request, q: str, current_user: CurrentUser, db: SessionDep):
     """People you share a fund with whose email matches, plus anyone whose email you type exactly.
     Partial matches across all users would let anyone harvest every registered email."""
     q = (q or "").strip()

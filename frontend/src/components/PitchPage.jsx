@@ -1,45 +1,43 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { api } from "../api";
 import useProjectStore from "../stores/projectStore";
-import { PIPELINE, SECTIONS, stageMeta } from "../pitch";
+import { PIPELINE, SECTIONS, stageMeta, canEditFund, canAdminFund } from "../pitch";
 import Icon from "./Icon";
-import ThreadWindowContent from "./ThreadWindowContent";
+import ResearchPanel from "./ResearchPanel";
 import MarketPanel from "./MarketPanel";
 import SecPanel from "./SecPanel";
 import DevilsAdvocate from "./DevilsAdvocate";
 import { VotingPanel, DecisionCard } from "./Voting";
-import { StageChip, DirectionBadge } from "./PitchList";
+import { DirectionBadge } from "./PitchList";
 
 function StagePipeline({ stage, canEdit, onChange }) {
   const current = PIPELINE.indexOf(stage);
   const rejected = stage === "rejected";
   return (
-    <div className="pp-pipeline">
-      <ol className="pp-steps">
-        {PIPELINE.map((id, i) => {
-          const meta = stageMeta(id);
-          const state = rejected
-            ? (i <= PIPELINE.indexOf("voting") ? "done" : "off")
-            : i < current ? "done" : i === current ? "current" : "todo";
-          return (
-            <li key={id} className={`pp-step pp-step-${state}`} style={{ "--chip": meta.color }}>
-              <button disabled={!canEdit || id === stage || (stage === "voting" && id === "approved")}
-                onClick={() => onChange(id)}
-                title={stage === "voting" && id === "approved" ? "Close the vote to decide" : canEdit ? `Move to ${meta.label}` : meta.label}>
-                <span className="pp-step-dot" />
-                <span className="pp-step-label">{meta.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      {rejected && <StageChip stage="rejected" />}
-    </div>
+    <ol className="pipeline" aria-label="Stage">
+      {PIPELINE.map((id, i) => {
+        const state = rejected
+          ? (i <= PIPELINE.indexOf("voting") ? "done" : "off")
+          : i < current ? "done" : i === current ? "current" : "todo";
+        // A vote decides approval, so "Approved" can't be picked while voting is open
+        const locked = stage === "voting" && id === "approved";
+        return (
+          <li key={id} className={`pipeline-step is-${state}`}>
+            <button disabled={!canEdit || id === stage || locked} aria-current={id === stage ? "step" : undefined}
+              onClick={() => onChange(id)}
+              title={locked ? "Close the vote to decide" : canEdit && id !== stage ? `Move to ${stageMeta(id).label}` : undefined}>
+              {stageMeta(id).label}
+            </button>
+          </li>
+        );
+      })}
+      {rejected && <li className="pipeline-step is-rejected"><span>Rejected</span></li>}
+    </ol>
   );
 }
 
-function SectionCard({ section, value, draft, canEdit, onSave, onDiscardDraft }) {
+function MemoSection({ section, value, draft, canEdit, onSave, onDiscardDraft }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(value || "");
   const [saving, setSaving] = useState(false);
@@ -57,41 +55,39 @@ function SectionCard({ section, value, draft, canEdit, onSave, onDiscardDraft })
   };
 
   return (
-    <section className={`pp-section ${draft ? "pp-section-has-draft" : ""}`}>
-      <header className="pp-section-head">
+    <section className="memo-section">
+      <header className="memo-section-head">
         <h3>{section.label}</h3>
         {canEdit && !editing && !draft && (
-          <button className="pp-icon-btn" onClick={() => setEditing(true)} title={`Edit ${section.label.toLowerCase()}`}>
+          <button className="icon-btn" onClick={() => setEditing(true)} aria-label={`Edit ${section.label.toLowerCase()}`} title="Edit">
             <Icon name="edit" />
           </button>
         )}
       </header>
 
       {draft ? (
-        <div className="pp-draft">
-          <span className="pp-draft-label"><Icon name="auto_awesome" /> AI draft</span>
-          <div className="pp-md"><ReactMarkdown>{draft}</ReactMarkdown></div>
-          <div className="pp-draft-actions">
-            <button className="pt-btn" onClick={onDiscardDraft}>Discard</button>
-            <button className="pt-btn" onClick={() => { setText(draft); setEditing(true); onDiscardDraft(); }}>Edit first</button>
-            <button className="pt-btn pt-btn-primary" disabled={saving} onClick={() => save(draft).then(onDiscardDraft)}>
-              Use draft
-            </button>
+        <div className="memo-draft">
+          <p className="memo-draft-label">AI draft · not saved yet</p>
+          <div className="prose"><ReactMarkdown>{draft}</ReactMarkdown></div>
+          <div className="button-row">
+            <button className="btn btn-sm" onClick={onDiscardDraft}>Discard</button>
+            <button className="btn btn-sm" onClick={() => { setText(draft); setEditing(true); onDiscardDraft(); }}>Edit first</button>
+            <button className="btn btn-sm btn-primary" disabled={saving} onClick={() => save(draft).then(onDiscardDraft)}>Use draft</button>
           </div>
         </div>
       ) : editing ? (
-        <div className="pp-edit">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus
-            placeholder={`${section.hint}\n\n- Use bullet points\n- Markdown works`} rows={7} />
-          <div className="pp-draft-actions">
-            <button className="pt-btn" onClick={() => { setEditing(false); setText(value || ""); }}>Cancel</button>
-            <button className="pt-btn pt-btn-primary" disabled={saving} onClick={() => save(text)}>Save</button>
+        <div className="memo-edit">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus rows={7}
+            placeholder={`${section.hint}\n\n- Bullet points work\n- So does Markdown`} aria-label={section.label} />
+          <div className="button-row">
+            <button className="btn btn-sm" onClick={() => { setEditing(false); setText(value || ""); }}>Cancel</button>
+            <button className="btn btn-sm btn-primary" disabled={saving} onClick={() => save(text)}>Save</button>
           </div>
         </div>
       ) : value ? (
-        <div className="pp-md"><ReactMarkdown>{value}</ReactMarkdown></div>
+        <div className="prose"><ReactMarkdown>{value}</ReactMarkdown></div>
       ) : (
-        <p className="pp-section-empty">{section.hint}</p>
+        <p className="muted">{section.hint}</p>
       )}
     </section>
   );
@@ -101,19 +97,20 @@ function DetailsEditor({ pitch, onSave, onCancel }) {
   const [ticker, setTicker] = useState(pitch.ticker || "");
   const [title, setTitle] = useState(pitch.title);
   return (
-    <form className="pp-details-edit" onSubmit={(e) => { e.preventDefault(); onSave({ ticker: ticker.trim() || undefined, title: title.trim() }); }}>
-      <input className="pp-details-ticker" value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())}
+    <form className="pitch-details-edit" onSubmit={(e) => { e.preventDefault(); onSave({ ticker: ticker.trim() || undefined, title: title.trim() }); }}>
+      <input className="ticker-input" value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())}
         placeholder="TICKER" maxLength={12} aria-label="Ticker" />
-      <input className="pp-details-title" value={title} onChange={(e) => setTitle(e.target.value)}
+      <input className="title-input" value={title} onChange={(e) => setTitle(e.target.value)}
         maxLength={200} required aria-label="Company" autoFocus />
-      <button type="button" className="pt-btn" onClick={onCancel}>Cancel</button>
-      <button type="submit" className="pt-btn pt-btn-primary" disabled={!title.trim()}>Save</button>
+      <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      <button type="submit" className="btn btn-primary" disabled={!title.trim()}>Save</button>
     </form>
   );
 }
 
 export default function PitchPage({ threadId, projectId, projectName, projectRole }) {
   const goBack = useProjectStore((s) => s.goBack);
+  const canEdit = canEditFund(projectRole);
   const [pitch, setPitch] = useState(null);
   const [error, setError] = useState(null);
   const [drafts, setDrafts] = useState({});
@@ -123,15 +120,11 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
   const [decisions, setDecisions] = useState([]);
   const [stageError, setStageError] = useState(null);
 
-  const canEdit = projectRole === "owner" || projectRole === "admin" || projectRole === "editor";
-  const canAdmin = projectRole === "owner" || projectRole === "admin";
-
   const load = useCallback(async () => {
     try {
-      const data = await api.getBoard(projectId);
-      const found = (data.threads || []).find((t) => t.id === threadId);
-      if (!found) setError("This pitch doesn't exist or you don't have access to it.");
-      else { setPitch(found); setError(null); }
+      const found = (await api.listPitches(projectId)).find((t) => t.id === threadId);
+      if (found) { setPitch(found); setError(null); }
+      else setError("This pitch doesn't exist, or you don't have access to it.");
     } catch {
       setError("Couldn't load this pitch.");
     }
@@ -143,7 +136,7 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
   }, [threadId]);
 
   const update = async (fields) => {
-    const updated = await api.updateThread(threadId, fields);
+    const updated = await api.updatePitch(threadId, fields);
     setPitch((p) => ({ ...p, ...updated }));
   };
 
@@ -153,55 +146,48 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
     try {
       setDrafts(await api.draftPitch(threadId));
     } catch (err) {
-      setDraftError(err.message || "The AI couldn't draft this pitch.");
+      setDraftError(err.message);
     } finally {
       setDrafting(false);
     }
   };
 
   const useAllDrafts = async () => {
-    const fields = Object.fromEntries(Object.entries(drafts).filter(([, v]) => v));
-    await update(fields);
+    await update(Object.fromEntries(Object.entries(drafts).filter(([, v]) => v)));
     setDrafts({});
   };
 
-  if (error) {
+  if (error || !pitch) {
     return (
-      <div className="pp pp-center">
-        <p>{error}</p>
-        <button className="pt-btn" onClick={goBack}>Go back</button>
+      <div className="page">
+        <p className={error ? "form-error" : "loading"}>{error || "Loading pitch…"}</p>
+        {error && <button className="btn" onClick={goBack}>Go back</button>}
       </div>
     );
   }
-  if (!pitch) return <div className="pp pp-center">Loading pitch…</div>;
 
   const hasDrafts = Object.values(drafts).some(Boolean);
 
   return (
-    <div className="pp">
-      <div className="pp-topbar">
-        <button className="pp-back" onClick={goBack}>
-          <Icon name="arrow_back" /> {projectName}
-        </button>
-      </div>
+    <div className="page page-wide">
+      <button className="back-link" onClick={goBack}><Icon name="arrow_back" /> {projectName}</button>
 
-      <header className="pp-header">
+      <header className="pitch-head">
         {editingDetails ? (
-          <DetailsEditor pitch={pitch}
-            onCancel={() => setEditingDetails(false)}
+          <DetailsEditor pitch={pitch} onCancel={() => setEditingDetails(false)}
             onSave={async (fields) => { await update(fields); setEditingDetails(false); }} />
         ) : (
-          <div className="pp-identity">
-            {pitch.ticker && <span className="pp-ticker">{pitch.ticker}</span>}
-            <h1 className="pp-company">{pitch.title}</h1>
+          <div className="pitch-identity">
+            {pitch.ticker && <span className="ticker ticker-lg">{pitch.ticker}</span>}
+            <h1>{pitch.title}</h1>
             {canEdit ? (
-              <button className="pp-dir-btn" title="Switch long/short"
+              <button className="dir-toggle" title="Switch between long and short"
                 onClick={() => update({ direction: pitch.direction === "short" ? "long" : "short" })}>
                 <DirectionBadge direction={pitch.direction} />
               </button>
             ) : <DirectionBadge direction={pitch.direction} />}
             {canEdit && (
-              <button className="pp-icon-btn" onClick={() => setEditingDetails(true)} title="Edit ticker and company">
+              <button className="icon-btn" onClick={() => setEditingDetails(true)} aria-label="Edit ticker and company" title="Edit">
                 <Icon name="edit" />
               </button>
             )}
@@ -209,11 +195,11 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
         )}
         <StagePipeline stage={pitch.stage} canEdit={canEdit}
           onChange={(stage) => { setStageError(null); update({ stage }).catch((err) => setStageError(err.message)); }} />
-        {stageError && <p className="pt-error">{stageError}</p>}
+        {stageError && <p className="form-error">{stageError}</p>}
       </header>
 
-      <div className="pp-body">
-        <main className="pp-memo">
+      <div className="pitch-body">
+        <div className="pitch-main">
           {pitch.stage === "voting" && (
             <VotingPanel pitchId={threadId} onClosed={(decision) => {
               setPitch((p) => ({ ...p, stage: decision.outcome }));
@@ -224,56 +210,42 @@ export default function PitchPage({ threadId, projectId, projectName, projectRol
           <MarketPanel ticker={pitch.ticker} />
           <SecPanel ticker={pitch.ticker} />
 
-          <div className="pp-memo-head">
-            <div>
-              <h2>Pitch memo</h2>
-              <p>The case the team will vote on. Draft it yourself, or let the AI draft it from your research.</p>
-            </div>
-            {canEdit && (
-              hasDrafts ? (
-                <div className="pp-memo-actions">
-                  <button className="pt-btn" onClick={() => setDrafts({})}>Discard drafts</button>
-                  <button className="pt-btn pt-btn-primary" onClick={useAllDrafts}>Use all drafts</button>
+          <section className="section memo" aria-labelledby="memo-title">
+            <div className="section-head">
+              <h2 className="section-title" id="memo-title">Investment memo</h2>
+              {canEdit && (hasDrafts ? (
+                <div className="button-row">
+                  <button className="btn btn-sm" onClick={() => setDrafts({})}>Discard drafts</button>
+                  <button className="btn btn-sm btn-primary" onClick={useAllDrafts}>Use all drafts</button>
                 </div>
               ) : (
-                <button className="pt-btn pt-btn-ai" onClick={draftWithAI} disabled={drafting}>
-                  <Icon name="auto_awesome" /> {drafting ? "Drafting…" : "Draft with AI"}
+                <button className="btn btn-sm btn-accent" onClick={draftWithAI} disabled={drafting}>
+                  <Icon name="edit_note" /> {drafting ? "Drafting…" : "Draft with AI"}
                 </button>
-              )
-            )}
-          </div>
-          {draftError && <p className="pt-error">{draftError}</p>}
-
-          <div className="pp-sections">
+              ))}
+            </div>
+            <p className="section-note">The case the committee votes on. Write it yourself, or let the AI draft it from the team's research.</p>
+            {draftError && <p className="form-error">{draftError}</p>}
             {SECTIONS.map((s) => (
-              <SectionCard key={s.id} section={s}
-                value={pitch[s.id]}
-                draft={drafts[s.id]}
-                canEdit={canEdit}
+              <MemoSection key={s.id} section={s} value={pitch[s.id]} draft={drafts[s.id]} canEdit={canEdit}
                 onSave={(text) => update({ [s.id]: text })}
                 onDiscardDraft={() => setDrafts((d) => ({ ...d, [s.id]: undefined }))} />
             ))}
-          </div>
+          </section>
 
           <DevilsAdvocate pitchId={threadId} canEdit={canEdit} onTaskAdded={load}
-            hasMemo={SECTIONS.some((sec) => pitch[sec.id])} />
+            hasMemo={SECTIONS.some((s) => pitch[s.id])} />
 
           {decisions.length > 0 && (
-            <section className="pp-decisions" aria-labelledby="pp-decisions-title">
-              <h2 id="pp-decisions-title">Decision history</h2>
+            <section className="section" aria-labelledby="decisions-title">
+              <h2 className="section-title" id="decisions-title">Decision record</h2>
               {decisions.map((d) => <DecisionCard key={d.id} decision={d} />)}
             </section>
           )}
-        </main>
+        </div>
 
-        <aside className="pp-research">
-          <div className="pp-research-head">
-            <h2>Research</h2>
-            <p>Chats, docs, notes and tasks. The AI reads all of it.</p>
-          </div>
-          <div className="pp-research-panel">
-            <ThreadWindowContent thread={pitch} canEdit={canEdit} canAdmin={canAdmin} onReload={load} initialTab="docs" />
-          </div>
+        <aside className="pitch-aside" aria-label="Research">
+          <ResearchPanel pitch={pitch} canEdit={canEdit} canAdmin={canAdminFund(projectRole)} onReload={load} />
         </aside>
       </div>
     </div>

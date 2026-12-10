@@ -1,98 +1,69 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import Icon from "./Icon";
 import PermissionControl from "./PermissionControl";
 
-export default function DocumentEditor({ documentId, projectRole, currentUserId, onBack }) {
-  const isViewer = projectRole === "viewer";
+const AUTOSAVE_MS = 1000;
+
+export default function DocumentEditor({ documentId, projectRole, onBack }) {
+  const readOnly = projectRole === "viewer";
   const [doc, setDoc] = useState(null);
   const [content, setContent] = useState("");
   const [title, setTitle] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [lastSaved, setLastSaved] = useState(null);
-  const saveTimerRef = useRef(null);
+  const [status, setStatus] = useState(readOnly ? "View only" : "");
+  const timerRef = useRef(null);
 
   useEffect(() => {
-    if (!documentId) return;
     api.getDocument(documentId).then((d) => {
       setDoc(d);
       setContent(d.content);
       setTitle(d.title);
-    }).catch(console.error);
+    }).catch((err) => setStatus(err.message));
+    return () => clearTimeout(timerRef.current);
   }, [documentId]);
 
-  const saveContent = async (newContent) => {
-    setSaving(true);
+  const save = async (fields) => {
+    setStatus("Saving…");
     try {
-      await api.updateDocument(documentId, { content: newContent });
-      setLastSaved(new Date());
+      await api.updateDocument(documentId, fields);
+      setStatus(`Saved ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
     } catch (err) {
-      console.error(err);
-    }
-    setSaving(false);
-  };
-
-  const handleContentChange = (e) => {
-    const val = e.target.value;
-    setContent(val);
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(() => saveContent(val), 1000);
-  };
-
-  const handleTitleBlur = async () => {
-    if (title.trim() && title.trim() !== doc?.title) {
-      await api.updateDocument(documentId, { title: title.trim() });
-      setDoc((prev) => ({ ...prev, title: title.trim() }));
+      setStatus(`Not saved: ${err.message}`);
     }
   };
 
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, []);
+  const onChange = (e) => {
+    setContent(e.target.value);
+    clearTimeout(timerRef.current);
+    const next = e.target.value;
+    timerRef.current = setTimeout(() => save({ content: next }), AUTOSAVE_MS);
+  };
 
-  if (!doc) {
-    return (
-      <div className="doc-editor-loading">
-        <div className="loading-dots"><span></span><span></span><span></span></div>
-      </div>
-    );
-  }
+  const saveTitle = () => {
+    const next = title.trim();
+    if (next && next !== doc.title) {
+      setDoc((d) => ({ ...d, title: next }));
+      save({ title: next });
+    }
+  };
+
+  if (!doc) return <div className="page"><p className="loading">{status || "Loading document…"}</p></div>;
 
   return (
-    <div className="doc-editor">
-      <div className="doc-editor-header">
-        <button className="doc-back-btn" onClick={onBack}>&larr; Board</button>
-        <input
-          className="doc-title-input"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={handleTitleBlur}
-          onKeyDown={(e) => e.key === "Enter" && e.target.blur()}
-          maxLength={200}
-          placeholder="Document title..."
-          readOnly={isViewer}
-        />
-        {!isViewer && (
-          <PermissionControl
-            itemId={documentId}
-            itemType="document"
-            visibility={doc.visibility || "all"}
-            editPermission={doc.edit_permission || "editors"}
-            onChanged={(perms) => setDoc((prev) => ({ ...prev, ...perms }))}
-          />
+    <div className="page doc">
+      <div className="doc-bar">
+        <button className="back-link" onClick={onBack}><Icon name="arrow_back" /> Back to the pitch</button>
+        <span className="muted" aria-live="polite">{status}</span>
+        {!readOnly && (
+          <PermissionControl itemType="documents" itemId={documentId}
+            visibility={doc.visibility || "all"} editPermission={doc.edit_permission || "editors"}
+            onChanged={(perms) => setDoc((d) => ({ ...d, ...perms }))} />
         )}
-        <div className="doc-save-status">
-          {isViewer ? "View only" : saving ? "Saving..." : lastSaved ? `Saved ${lastSaved.toLocaleTimeString()}` : ""}
-        </div>
       </div>
-      <textarea
-        className="doc-content"
-        value={content}
-        onChange={isViewer ? undefined : handleContentChange}
-        placeholder={isViewer ? "" : "Start writing..."}
-        readOnly={isViewer}
-      />
+      <input className="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} maxLength={200} readOnly={readOnly} aria-label="Title" />
+      <textarea className="doc-body" value={content} onChange={readOnly ? undefined : onChange} readOnly={readOnly}
+        placeholder={readOnly ? "" : "Start writing. Markdown is fine."} aria-label="Document" />
     </div>
   );
 }

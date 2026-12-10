@@ -1,9 +1,9 @@
-from pydantic import BaseModel, ConfigDict, Field, EmailStr
-from datetime import datetime, date
+from datetime import date, datetime
 from typing import Literal
 
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-# --- Auth Schemas ---
+# --- Auth ---
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -11,14 +11,17 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     display_name: str | None = Field(None, max_length=200)
 
+
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     email: EmailStr
     password: str = Field(..., min_length=1, max_length=128)
 
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
 
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -32,11 +35,162 @@ class UserOut(BaseModel):
     created_at: datetime
 
 
-# --- Request Schemas (strict: reject unknown fields, enforce length limits) ---
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class SetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    token: str = Field(..., min_length=1)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+# --- Funds, members and invites ---
 
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(..., min_length=1, max_length=200)
+
+
+class ProjectRename(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(..., min_length=1, max_length=200)
+
+
+class ProjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    role: str = "owner"
+
+
+class MemberInviteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: EmailStr
+
+
+class RoleUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    role: Literal["viewer", "editor", "admin"]
+
+
+class TransferOwnershipRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    user_id: int
+
+
+class MemberOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    email: str
+    display_name: str | None = None
+    role: str
+    joined_at: datetime
+
+
+class UserSearchOut(BaseModel):
+    id: int
+    email: str
+    display_name: str | None = None
+
+
+class InviteCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: EmailStr
+    role: Literal["viewer", "editor", "admin"] = "editor"
+
+
+class InviteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    project_id: int
+    email: str
+    role: str
+    token: str
+    status: str
+    invited_by: int | None
+    created_at: datetime
+    expires_at: datetime
+
+
+class InvitePublicOut(BaseModel):
+    project_name: str
+    role: str
+    invited_by_email: str | None
+    expires_at: datetime
+    status: str
+
+
+# --- Admin ---
+
+class AdminUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    email: str
+    display_name: str | None = None
+    is_global_admin: bool
+    created_at: datetime
+
+
+class AdminUserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    is_global_admin: bool | None = None
+
+
+class AdminStatsOut(BaseModel):
+    total_users: int = 0
+    total_projects: int = 0
+    total_messages: int = 0
+
+
+# --- Item permissions ---
+
+class VisibilityUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    visibility: Literal["all", "editors", "admins", "private"]
+    edit_permission: Literal["editors", "admins", "owner_only"] | None = None
+
+
+class ItemAccessGrant(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    user_id: int
+    permission: Literal["view", "edit"] = "view"
+
+
+class ItemAccessRevoke(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    user_id: int
+
+
+class ItemAccessOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    user_id: int
+    email: str | None = None
+    display_name: str | None = None
+    permission: str
+    created_at: datetime
+
+
+class AiAccessUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    ai_access: bool
+
+
+# --- Pitches ---
 
 Ticker = Field(None, min_length=1, max_length=12, pattern=r"^[A-Za-z0-9.\-]+$")
 PitchSection = Field(None, max_length=10_000)
@@ -51,53 +205,11 @@ class ThreadCreate(BaseModel):
     visibility: Literal["all", "editors", "admins", "private"] | None = None
     edit_permission: Literal["editors", "admins", "owner_only"] | None = None
 
-class ChannelCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    name: str = Field(..., min_length=1, max_length=200)
-    type: Literal["ai_chat", "note"]
-
-class MessageCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    content: str = Field(..., min_length=1, max_length=10_000)
-
-class MessageEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    content: str = Field(..., min_length=1, max_length=10_000)
-
-class AskRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    question: str = Field(..., min_length=1, max_length=2_000)
-
-class ChangePasswordRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    current_password: str = Field(..., min_length=1, max_length=128)
-    new_password: str = Field(..., min_length=8, max_length=128)
-
-class SetPasswordRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    new_password: str = Field(..., min_length=8, max_length=128)
-
-class ForgotPasswordRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    email: EmailStr
-
-class ResetPasswordRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    token: str = Field(..., min_length=1)
-    new_password: str = Field(..., min_length=8, max_length=128)
-
-class ThreadRename(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    title: str = Field(..., min_length=1, max_length=200)
 
 class ThreadUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str | None = Field(None, min_length=1, max_length=200)
     owner_id: int | None = None
-    status: Literal["active", "blocked", "done"] | None = None
-    plan_summary: str | None = Field(None, max_length=500)
-    next_step: str | None = Field(None, max_length=500)
-    blocker_reason: str | None = Field(None, max_length=500)
     visibility: Literal["all", "editors", "admins", "private"] | None = None
     edit_permission: Literal["editors", "admins", "owner_only"] | None = None
     ticker: str | None = Ticker
@@ -107,6 +219,26 @@ class ThreadUpdate(BaseModel):
     risks: str | None = PitchSection
     catalysts: str | None = PitchSection
     valuation: str | None = PitchSection
+
+
+class ThreadOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    project_id: int
+    title: str
+    owner_id: int | None = None
+    owner_email: str | None = None
+    visibility: str = "all"
+    edit_permission: str = "editors"
+    ai_access: bool = True
+    ticker: str | None = None
+    direction: str = "long"
+    stage: str = "idea"
+    thesis: str | None = None
+    risks: str | None = None
+    catalysts: str | None = None
+    valuation: str | None = None
+
 
 class CritiqueChallenge(BaseModel):
     title: str
@@ -129,157 +261,19 @@ class PitchDraftOut(BaseModel):
     catalysts: str
     valuation: str
 
+
+# --- Channels and messages ---
+
+class ChannelCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(..., min_length=1, max_length=200)
+    type: Literal["ai_chat", "note"]
+
+
 class ChannelRename(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(..., min_length=1, max_length=200)
 
-class ProjectRename(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    name: str = Field(..., min_length=1, max_length=200)
-
-class MemberInviteRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    email: EmailStr
-
-class RoleUpdateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    role: Literal["viewer", "editor", "admin"]
-
-class TransferOwnershipRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    user_id: int
-
-class PrivacyToggleRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    is_private: bool
-
-class VisibilityUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    visibility: Literal["all", "editors", "admins", "private"]
-    edit_permission: Literal["editors", "admins", "owner_only"] | None = None
-
-class ItemAccessGrant(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    user_id: int
-    permission: Literal["view", "edit"] = "view"
-
-class ItemAccessRevoke(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    user_id: int
-
-class ItemAccessOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    user_id: int
-    email: str | None = None
-    display_name: str | None = None
-    permission: str
-    created_at: datetime
-
-class AiAccessUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    ai_access: bool
-
-
-# --- Invite Schemas ---
-
-class InviteCreateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    email: EmailStr
-    role: Literal["viewer", "editor", "admin"] = "editor"
-
-class InviteOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    project_id: int
-    email: str
-    role: str
-    token: str
-    status: str
-    invited_by: int | None
-    created_at: datetime
-    expires_at: datetime
-
-class InvitePublicOut(BaseModel):
-    project_name: str
-    role: str
-    invited_by_email: str | None
-    expires_at: datetime
-    status: str
-
-
-# --- Admin Schemas ---
-
-class AdminUserOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    email: str
-    display_name: str | None = None
-    is_global_admin: bool
-    created_at: datetime
-
-class AdminUserUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    is_global_admin: bool | None = None
-
-class AdminStatsOut(BaseModel):
-    total_users: int = 0
-    total_projects: int = 0
-    total_messages: int = 0
-
-
-# --- Response Schemas ---
-
-class ProjectOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    name: str
-    role: str = "owner"
-
-class ThreadOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    project_id: int
-    title: str
-    owner_id: int | None = None
-    status: str = "active"
-    owner_email: str | None = None
-    plan_summary: str | None = None
-    next_step: str | None = None
-    blocker_reason: str | None = None
-    visibility: str = "all"
-    edit_permission: str = "editors"
-    ai_access: bool = True
-    ticker: str | None = None
-    direction: str = "long"
-    stage: str = "idea"
-    thesis: str | None = None
-    risks: str | None = None
-    catalysts: str | None = None
-    valuation: str | None = None
-
-class ThreadDetailOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    project_id: int
-    title: str
-    channel_count: int = 0
-    owner_id: int | None = None
-    status: str = "active"
-    owner_email: str | None = None
-    plan_summary: str | None = None
-    next_step: str | None = None
-    blocker_reason: str | None = None
-    visibility: str = "all"
-    edit_permission: str = "editors"
-    ai_access: bool = True
-    ticker: str | None = None
-    direction: str = "long"
-    stage: str = "idea"
-    thesis: str | None = None
-    risks: str | None = None
-    catalysts: str | None = None
-    valuation: str | None = None
 
 class ChannelOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -287,12 +281,12 @@ class ChannelOut(BaseModel):
     thread_id: int
     name: str
     type: str
-    is_private: bool = False
     created_by_id: int | None = None
     visibility: str = "all"
     edit_permission: str = "editors"
     ai_access: bool = True
     created_at: datetime
+
 
 class ChannelDetailOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -300,7 +294,6 @@ class ChannelDetailOut(BaseModel):
     thread_id: int
     name: str
     type: str
-    is_private: bool = False
     created_by_id: int | None = None
     visibility: str = "all"
     edit_permission: str = "editors"
@@ -308,12 +301,24 @@ class ChannelDetailOut(BaseModel):
     message_count: int = 0
     last_message: str | None = None
 
+
+class MessageCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    content: str = Field(..., min_length=1, max_length=10_000)
+
+
+class MessageEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    content: str = Field(..., min_length=1, max_length=10_000)
+
+
 class AttachmentBrief(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     filename: str
     content_type: str
     size: int
+
 
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -324,41 +329,6 @@ class MessageOut(BaseModel):
     created_at: datetime
     attachments: list[AttachmentBrief] = []
 
-class InsightOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    project_id: int
-    type: str
-    content: str
-    source_message_id: int | None
-    created_at: datetime
-
-class InsightsResponse(BaseModel):
-    decisions: list[InsightOut] = []
-    open_questions: list[InsightOut] = []
-    key_facts: list[InsightOut] = []
-    contradictions: list[InsightOut] = []
-
-class SearchResultOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    channel_id: int
-    role: str
-    content: str
-    created_at: datetime
-
-class AskResponse(BaseModel):
-    answer: str
-    citations: list[int]
-
-class ActivityItem(BaseModel):
-    id: int
-    channel_id: int
-    channel_name: str
-    thread_title: str
-    role: str
-    content: str
-    created_at: datetime
 
 class AttachmentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -369,33 +339,20 @@ class AttachmentOut(BaseModel):
     size: int
     created_at: datetime
 
-class MemberOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    user_id: int
-    email: str
-    display_name: str | None = None
-    role: str
-    joined_at: datetime
 
-class EventAssigneeOut(BaseModel):
-    user_id: int
-    email: str
-    display_name: str | None = None
-    role: str
-
-
-# --- Board Card Schemas ---
+# --- Sticky notes, tasks and documents ---
 
 class StickyNoteCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     content: str = Field("", max_length=1000)
     color: str = Field("yellow", max_length=20)
 
+
 class StickyNoteUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     content: str | None = Field(None, max_length=1000)
     color: str | None = Field(None, max_length=20)
+
 
 class StickyNoteOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -404,12 +361,12 @@ class StickyNoteOut(BaseModel):
     content: str
     color: str
     position: int
-    is_private: bool = False
     created_by_id: int | None = None
     visibility: str = "all"
     edit_permission: str = "editors"
     ai_access: bool = True
     created_at: datetime
+
 
 class TaskCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -417,12 +374,14 @@ class TaskCreate(BaseModel):
     due_date: date | None = None
     assignee_id: int | None = None
 
+
 class TaskUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str | None = Field(None, max_length=500)
     done: bool | None = None
     due_date: date | None = None
     assignee_id: int | None = None
+
 
 class TaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -434,21 +393,23 @@ class TaskOut(BaseModel):
     done: bool
     due_date: date | None
     position: int
-    is_private: bool = False
     created_by_id: int | None = None
     visibility: str = "all"
     edit_permission: str = "editors"
     ai_access: bool = True
     created_at: datetime
 
+
 class DocumentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str = Field(..., min_length=1, max_length=200)
+
 
 class DocumentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str | None = Field(None, max_length=200)
     content: str | None = Field(None, max_length=100_000)
+
 
 class DocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -457,7 +418,6 @@ class DocumentOut(BaseModel):
     title: str
     content: str
     position: int
-    is_private: bool = False
     created_by_id: int | None = None
     visibility: str = "all"
     edit_permission: str = "editors"
@@ -465,15 +425,13 @@ class DocumentOut(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-class BoardThreadOut(BaseModel):
+
+class PitchOut(BaseModel):
+    """A pitch with the research attached to it, for the fund's pitch list."""
     id: int
     title: str
     owner_id: int | None = None
-    status: str = "active"
     owner_email: str | None = None
-    plan_summary: str | None = None
-    next_step: str | None = None
-    blocker_reason: str | None = None
     visibility: str = "all"
     edit_permission: str = "editors"
     ai_access: bool = True
@@ -492,116 +450,9 @@ class BoardThreadOut(BaseModel):
     sticky_notes: list[StickyNoteOut] = []
     tasks: list[TaskOut] = []
 
-class BoardOut(BaseModel):
-    threads: list[BoardThreadOut] = []
 
-
-class DashboardStats(BaseModel):
-    total_projects: int = 0
-    total_threads: int = 0
-    total_messages: int = 0
-    total_tasks: int = 0
-    tasks_done: int = 0
-
-
-class ThreadSummaryResponse(BaseModel):
-    summary: str
-
-
-class CanvasUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    canvas_data: dict | None = None
-
-
-class UserSearchOut(BaseModel):
-    id: int
-    email: str
-    display_name: str | None = None
-
-
-# --- Briefing Schemas ---
-
-class BriefingSection(BaseModel):
-    title: str
-    items: list[str] = []
-
-class BriefingResponse(BaseModel):
-    generated_at: datetime
-    sections: list[BriefingSection] = []
-    raw_markdown: str = ""
-
-class DailySummaryResponse(BaseModel):
-    generated_at: datetime
-    summary_markdown: str = ""
-
-
-# --- Feed Schemas ---
-
-class FeedSignal(BaseModel):
-    type: str  # "blocked_thread", "overdue_task", "unassigned_thread", "open_question"
-    title: str
-    description: str = ""
-    reason: str = ""  # "Why you're seeing this" microcopy
-    thread_id: int | None = None
-    task_id: int | None = None
-    insight_id: int | None = None
-    owner_email: str | None = None
-    due_date: date | None = None
-    timestamp: datetime | None = None
-
-class FeedYourWork(BaseModel):
-    thread_id: int
-    thread_title: str
-    status: str = "active"
-    plan_summary: str | None = None
-    next_step: str | None = None
-    blocker_reason: str | None = None
-    open_tasks: int = 0
-    total_tasks: int = 0
-
-class FeedRecentChange(BaseModel):
-    thread_id: int
-    thread_title: str
-    new_messages: int = 0
-    tasks_completed: int = 0
-    description: str = ""
-
-class TeamPulseMember(BaseModel):
-    user_id: int
-    email: str
-    display_name: str | None = None
-    active_thread: str | None = None
-    status: str = "active"
-    last_activity: datetime | None = None
-
-class FeedStats(BaseModel):
-    active_threads: int = 0
-    blocked_threads: int = 0
-    done_threads: int = 0
-    open_questions: int = 0
-    total_tasks: int = 0
-    tasks_done: int = 0
-
-class FeedResponse(BaseModel):
-    stats: FeedStats = FeedStats()
-    needs_attention: list[FeedSignal] = []
-    your_work: list[FeedYourWork] = []
-    recent_changes: list[FeedRecentChange] = []
-    team_pulse: list[TeamPulseMember] = []
-
-class AISnapshotResponse(BaseModel):
-    id: int
-    type: str
-    content: dict
-    created_at: datetime
-
-class WhatShouldIDoRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-class ThreadSnapshotResponse(BaseModel):
-    id: int
-    content: dict
-    created_at: datetime
+class PitchListOut(BaseModel):
+    threads: list[PitchOut] = []
 
 
 # --- Market data & watchlist ---

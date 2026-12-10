@@ -32,8 +32,8 @@ def execute_tool(name: str, arguments: dict, ctx: ToolExecutionContext) -> dict:
     try:
         return handler(arguments, ctx)
     except Exception as e:
-        logger.warning("Tool execution failed for %s: %s", name, e)
-        return {"success": False, "result": f"Error: {str(e)}", "data": {}, "action_type": "error"}
+        logger.warning("Tool execution failed for %s", name, exc_info=True)
+        return {"success": False, "result": f"Error: {e}", "data": {}, "action_type": "error"}
 
 
 def _create_task(args: dict, ctx: ToolExecutionContext) -> dict:

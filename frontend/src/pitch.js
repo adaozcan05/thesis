@@ -1,13 +1,13 @@
 // Shared vocabulary for stock pitches (threads with a ticker, direction and stage).
 
 export const STAGES = [
-  { id: "idea", label: "Idea", color: "var(--stage-idea)" },
-  { id: "researching", label: "Researching", color: "var(--stage-researching)" },
-  { id: "voting", label: "Voting", color: "var(--stage-voting)" },
-  { id: "approved", label: "Approved", color: "var(--stage-approved)" },
-  { id: "rejected", label: "Rejected", color: "var(--stage-rejected)" },
-  { id: "in_portfolio", label: "In portfolio", color: "var(--stage-portfolio)" },
-  { id: "closed", label: "Closed", color: "var(--stage-closed)" },
+  { id: "idea", label: "Idea" },
+  { id: "researching", label: "Researching" },
+  { id: "voting", label: "Voting" },
+  { id: "approved", label: "Approved" },
+  { id: "rejected", label: "Rejected" },
+  { id: "in_portfolio", label: "In portfolio" },
+  { id: "closed", label: "Closed" },
 ];
 
 const STAGE_BY_ID = Object.fromEntries(STAGES.map((s) => [s.id, s]));
@@ -27,7 +27,10 @@ export const SECTIONS = [
 ];
 
 export const VOTE_CHOICES = [
-  { id: "buy", label: "Buy", icon: "thumb_up" },
-  { id: "hold", label: "Hold", icon: "pan_tool" },
-  { id: "pass", label: "Pass", icon: "thumb_down" },
+  { id: "buy", label: "Buy" },
+  { id: "hold", label: "Hold" },
+  { id: "pass", label: "Pass" },
 ];
+
+export const canEditFund = (role) => ["owner", "admin", "editor"].includes(role);
+export const canAdminFund = (role) => ["owner", "admin"].includes(role);

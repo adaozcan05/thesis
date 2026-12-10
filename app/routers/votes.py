@@ -8,16 +8,13 @@ than half of the votes cast are Buy. Closing snapshots the ballots and the
 share price into a PitchDecision, deletes the live votes (so the pitch can be
 re-voted later) and moves the pitch to approved or rejected.
 """
-from typing import List
+from fastapi import APIRouter, HTTPException, Request
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
-
-from ..access import require_view, load_user_grants, filter_visible
-from ..auth import get_current_user, get_db
-from ..dependencies import _get_project_for_thread, _require_role, ROLE_LEVELS, limiter
-from ..services import market_data
 from .. import models, schemas
+from ..access import filter_visible, load_user_grants, require_view
+from ..auth import CurrentUser, SessionDep
+from ..dependencies import ROLE_LEVELS, _get_project_for_thread, _require_role, limiter
+from ..services import market_data
 
 router = APIRouter(tags=["votes"])
 
@@ -47,7 +44,7 @@ def _decision_out(d: models.PitchDecision) -> schemas.DecisionOut:
 
 
 @router.get("/threads/{thread_id}/votes", response_model=schemas.VoteStatusOut)
-def vote_status(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def vote_status(request: Request, thread_id: int, current_user: CurrentUser, db: SessionDep):
     thread, project, membership = _visible_thread(thread_id, current_user, db)
     votes = db.query(models.PitchVote).filter(models.PitchVote.thread_id == thread_id).order_by(models.PitchVote.created_at).all()
     mine = next((v for v in votes if v.user_id == current_user.id), None)
@@ -68,8 +65,8 @@ def vote_status(request: Request, thread_id: int, current_user: models.User = De
 
 @router.put("/threads/{thread_id}/vote", response_model=schemas.MyVoteOut)
 @limiter.limit("30/minute")
-def cast_vote(request: Request, thread_id: int, payload: schemas.VoteCast, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    thread, project, membership = _visible_thread(thread_id, current_user, db, "editor")
+def cast_vote(request: Request, thread_id: int, payload: schemas.VoteCast, current_user: CurrentUser, db: SessionDep):
+    thread, _, _ = _visible_thread(thread_id, current_user, db, "editor")
     if thread.stage != "voting":
         raise HTTPException(status_code=409, detail="Voting isn't open for this pitch")
     vote = db.query(models.PitchVote).filter_by(thread_id=thread_id, user_id=current_user.id).first()
@@ -84,8 +81,8 @@ def cast_vote(request: Request, thread_id: int, payload: schemas.VoteCast, curre
 
 
 @router.delete("/threads/{thread_id}/vote", status_code=204)
-def withdraw_vote(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    thread, project, membership = _visible_thread(thread_id, current_user, db, "editor")
+def withdraw_vote(request: Request, thread_id: int, current_user: CurrentUser, db: SessionDep):
+    thread, _, _ = _visible_thread(thread_id, current_user, db, "editor")
     if thread.stage != "voting":
         raise HTTPException(status_code=409, detail="Voting isn't open for this pitch")
     db.query(models.PitchVote).filter_by(thread_id=thread_id, user_id=current_user.id).delete()
@@ -94,8 +91,8 @@ def withdraw_vote(request: Request, thread_id: int, current_user: models.User = 
 
 @router.post("/threads/{thread_id}/vote/close", response_model=schemas.DecisionOut)
 @limiter.limit("10/minute")
-def close_vote(request: Request, thread_id: int, payload: schemas.VoteClose, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    thread, project, membership = _visible_thread(thread_id, current_user, db, "admin")
+def close_vote(request: Request, thread_id: int, payload: schemas.VoteClose, current_user: CurrentUser, db: SessionDep):
+    thread, project, _ = _visible_thread(thread_id, current_user, db, "admin")
     if thread.stage != "voting":
         raise HTTPException(status_code=409, detail="Voting isn't open for this pitch")
     votes = db.query(models.PitchVote).filter(models.PitchVote.thread_id == thread_id).order_by(models.PitchVote.created_at).all()
@@ -129,18 +126,18 @@ def close_vote(request: Request, thread_id: int, payload: schemas.VoteClose, cur
     return _decision_out(decision)
 
 
-@router.get("/threads/{thread_id}/decisions", response_model=List[schemas.DecisionOut])
-def pitch_decisions(request: Request, thread_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.get("/threads/{thread_id}/decisions", response_model=list[schemas.DecisionOut])
+def pitch_decisions(request: Request, thread_id: int, current_user: CurrentUser, db: SessionDep):
     _visible_thread(thread_id, current_user, db)
     rows = (db.query(models.PitchDecision).filter(models.PitchDecision.thread_id == thread_id)
             .order_by(models.PitchDecision.created_at.desc()).all())
     return [_decision_out(d) for d in rows]
 
 
-@router.get("/projects/{project_id}/decisions", response_model=List[schemas.DecisionOut])
-def fund_decisions(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.get("/projects/{project_id}/decisions", response_model=list[schemas.DecisionOut])
+def fund_decisions(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
     """The fund's decision log, newest first, limited to pitches this user can see."""
-    project, membership = _require_role(project_id, current_user, db, "viewer")
+    _, membership = _require_role(project_id, current_user, db, "viewer")
     rows = (db.query(models.PitchDecision).filter(models.PitchDecision.project_id == project_id)
             .order_by(models.PitchDecision.created_at.desc()).all())
     grants = load_user_grants(db, current_user.id)

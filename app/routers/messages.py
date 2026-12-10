@@ -1,30 +1,39 @@
 import json
+import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from typing import List
 
-from ..auth import get_current_user, get_db
+from .. import models, schemas
+from ..access import load_user_grants, require_edit, require_view
+from ..auth import CurrentUser, SessionDep
 from ..dependencies import _get_project_for_channel, limiter
-from ..access import require_view, require_edit, load_user_grants
 from ..services.ai_service import (
-    openai_client, extract_insights,
-    build_shared_context, build_system_prompt, build_openai_messages,
-    AI_MODEL, get_ai_tools,
+    AI_MODEL,
+    AI_TOOLS,
+    build_openai_messages,
+    build_shared_context,
+    build_system_prompt,
+    openai_client,
 )
 from ..services.tool_executor import ToolExecutionContext, execute_tool
-from .. import models, schemas
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["messages"])
 
+MAX_TOOL_ROUNDS = 5
+AI_ERROR_REPLY = "Sorry, I encountered an error. Please try again."
+
 
 @router.get("/messages/{message_id}/context")
-def get_message_context(request: Request, message_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_message_context(request: Request, message_id: int, current_user: CurrentUser, db: SessionDep):
     msg = db.get(models.Message, message_id)
     if not msg:
         raise HTTPException(status_code=404, detail="Message not found")
-    channel, project, membership = _get_project_for_channel(msg.channel_id, current_user, db, "viewer")
+    channel, _, membership = _get_project_for_channel(msg.channel_id, current_user, db, "viewer")
     thread = db.get(models.Thread, channel.thread_id)
     # Titles of private threads/channels must not leak to members who can't see them
     require_view(channel, current_user, membership, parent_thread=thread, grants=load_user_grants(db, current_user.id))
@@ -37,10 +46,11 @@ def get_message_context(request: Request, message_id: int, current_user: models.
     }
 
 
-@router.get("/channels/{channel_id}/messages", response_model=List[schemas.MessageOut])
+@router.get("/channels/{channel_id}/messages", response_model=list[schemas.MessageOut])
 @limiter.limit("60/minute")
-def list_messages(request: Request, channel_id: int, limit: int = 50, before: int | None = None, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    channel, project, membership = _get_project_for_channel(channel_id, current_user, db, "viewer")
+def list_messages(request: Request, channel_id: int, current_user: CurrentUser, db: SessionDep,
+                  limit: int = 50, before: int | None = None):
+    channel, _, membership = _get_project_for_channel(channel_id, current_user, db, "viewer")
     thread = db.get(models.Thread, channel.thread_id)
     grants = load_user_grants(db, current_user.id)
     require_view(channel, current_user, membership, parent_thread=thread, grants=grants)
@@ -53,10 +63,10 @@ def list_messages(request: Request, channel_id: int, limit: int = 50, before: in
     return msgs
 
 
-@router.post("/channels/{channel_id}/messages", response_model=List[schemas.MessageOut])
+@router.post("/channels/{channel_id}/messages", response_model=list[schemas.MessageOut])
 @limiter.limit("30/minute")
-def create_message(request: Request, channel_id: int, payload: schemas.MessageCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    channel, project, membership = _get_project_for_channel(channel_id, current_user, db, "editor")
+def create_message(request: Request, channel_id: int, payload: schemas.MessageCreate, current_user: CurrentUser, db: SessionDep):
+    channel, _, membership = _get_project_for_channel(channel_id, current_user, db, "editor")
     thread = db.get(models.Thread, channel.thread_id)
     grants = load_user_grants(db, current_user.id)
     require_edit(channel, current_user, membership, parent_thread=thread, grants=grants)
@@ -93,7 +103,6 @@ def create_message(request: Request, channel_id: int, payload: schemas.MessageCr
         openai_messages = build_openai_messages(system_prompt, chat_history)
 
         try:
-            tools = get_ai_tools()
             tool_ctx = ToolExecutionContext(
                 db=db, user=current_user,
                 thread_id=channel.thread_id, project_id=project_id,
@@ -101,11 +110,11 @@ def create_message(request: Request, channel_id: int, payload: schemas.MessageCr
             current_msgs = list(openai_messages)
             ai_content = ""
 
-            for _ in range(5):
+            for _ in range(MAX_TOOL_ROUNDS):
                 response = openai_client.chat.completions.create(
                     model=AI_MODEL,
                     messages=current_msgs,
-                    tools=tools,
+                    tools=AI_TOOLS,
                 )
                 msg = response.choices[0].message
 
@@ -128,18 +137,15 @@ def create_message(request: Request, channel_id: int, payload: schemas.MessageCr
                     break
             else:
                 ai_content = ai_content or "I completed the requested actions."
-        except Exception as e:
-            print(f"OpenAI ERROR: {e}")
-            ai_content = "Sorry, I encountered an error. Please try again."
+        except Exception:
+            logger.exception("AI reply failed in channel %s", channel_id)
+            ai_content = AI_ERROR_REPLY
 
         ai_msg = models.Message(channel_id=channel_id, role="assistant", content=ai_content)
         db.add(ai_msg)
         db.commit()
         db.refresh(ai_msg)
         result.append(ai_msg)
-
-    project_id = channel.thread.project_id
-    extract_insights(project_id, db)
 
     return result
 
@@ -148,15 +154,15 @@ def _message_for_change(message_id: int, current_user: models.User, db: Session)
     msg = db.get(models.Message, message_id)
     if not msg:
         raise HTTPException(status_code=404, detail="Message not found")
-    channel, project, membership = _get_project_for_channel(msg.channel_id, current_user, db, "editor")
+    channel, _, membership = _get_project_for_channel(msg.channel_id, current_user, db, "editor")
     thread = db.get(models.Thread, channel.thread_id)
     require_view(channel, current_user, membership, parent_thread=thread, grants=load_user_grants(db, current_user.id))
     return msg, membership
 
 
 @router.patch("/messages/{message_id}", response_model=schemas.MessageOut)
-def edit_message(request: Request, message_id: int, payload: schemas.MessageEdit, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    msg, membership = _message_for_change(message_id, current_user, db)
+def edit_message(request: Request, message_id: int, payload: schemas.MessageEdit, current_user: CurrentUser, db: SessionDep):
+    msg, _ = _message_for_change(message_id, current_user, db)
     if msg.role != "user" or msg.author_id != current_user.id:
         raise HTTPException(status_code=403, detail="You can only edit your own messages")
     msg.content = payload.content
@@ -166,7 +172,7 @@ def edit_message(request: Request, message_id: int, payload: schemas.MessageEdit
 
 
 @router.delete("/messages/{message_id}", status_code=204)
-def delete_message(request: Request, message_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def delete_message(request: Request, message_id: int, current_user: CurrentUser, db: SessionDep):
     msg, membership = _message_for_change(message_id, current_user, db)
     is_admin = membership.role in ("owner", "admin")
     if not is_admin and not (msg.role == "user" and msg.author_id == current_user.id):
@@ -177,8 +183,8 @@ def delete_message(request: Request, message_id: int, current_user: models.User 
 
 @router.post("/channels/{channel_id}/messages/stream")
 @limiter.limit("30/minute")
-def create_message_stream(request: Request, channel_id: int, payload: schemas.MessageCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    channel, project, membership = _get_project_for_channel(channel_id, current_user, db, "editor")
+def create_message_stream(request: Request, channel_id: int, payload: schemas.MessageCreate, current_user: CurrentUser, db: SessionDep):
+    channel, _, membership = _get_project_for_channel(channel_id, current_user, db, "editor")
     thread = db.get(models.Thread, channel.thread_id)
     grants = load_user_grants(db, current_user.id)
     require_edit(channel, current_user, membership, parent_thread=thread, grants=grants)
@@ -222,27 +228,25 @@ def create_message_stream(request: Request, channel_id: int, payload: schemas.Me
     def stream_response():
         yield f"data: {json.dumps({'type': 'user_msg', 'message': schemas.MessageOut.model_validate(user_msg).model_dump(mode='json')})}\n\n"
 
-        tools = get_ai_tools()
         tool_ctx = ToolExecutionContext(
             db=db, user=current_user,
             thread_id=channel.thread_id, project_id=project_id,
         )
         current_messages = list(openai_messages)
         full_content = ""
-        MAX_TOOL_ROUNDS = 5
 
         for _round in range(MAX_TOOL_ROUNDS):
             try:
                 stream = openai_client.chat.completions.create(
                     model=AI_MODEL,
                     messages=current_messages,
-                    tools=tools,
+                    tools=AI_TOOLS,
                     stream=True,
                 )
-            except Exception as e:
-                print(f"OpenAI STREAM ERROR: {e}")
-                full_content += "Sorry, I encountered an error. Please try again."
-                yield f"data: {json.dumps({'type': 'chunk', 'content': 'Sorry, I encountered an error. Please try again.'})}\n\n"
+            except Exception:
+                logger.exception("AI stream failed in channel %s", channel_id)
+                full_content += AI_ERROR_REPLY
+                yield f"data: {json.dumps({'type': 'chunk', 'content': AI_ERROR_REPLY})}\n\n"
                 break
 
             round_content = ""
@@ -272,25 +276,21 @@ def create_message_stream(request: Request, channel_id: int, payload: schemas.Me
                         if tc_delta.function and tc_delta.function.arguments:
                             tool_calls_acc[idx]["arguments"] += tc_delta.function.arguments
 
-            # No tool calls — done
             if finish_reason != "tool_calls" or not tool_calls_acc:
                 break
 
-            # --- Execute tool calls ---
             sorted_calls = sorted(tool_calls_acc.items())
 
-            # Notify frontend
             tool_summaries = []
             for _, tc in sorted_calls:
                 try:
                     args = json.loads(tc["arguments"])
                     label = args.get("title", args.get("content", tc["name"]))
-                except Exception:
+                except (json.JSONDecodeError, AttributeError):
                     label = tc["name"]
                 tool_summaries.append({"tool": tc["name"], "label": label})
             yield f"data: {json.dumps({'type': 'tool_start', 'tools': tool_summaries})}\n\n"
 
-            # Build assistant message for conversation history
             current_messages.append({
                 "role": "assistant",
                 "content": round_content or None,
@@ -300,7 +300,6 @@ def create_message_stream(request: Request, channel_id: int, payload: schemas.Me
                 ],
             })
 
-            # Execute and collect results
             tool_results = []
             for _, tc in sorted_calls:
                 try:
@@ -311,24 +310,22 @@ def create_message_stream(request: Request, channel_id: int, payload: schemas.Me
                 tool_results.append((tc["id"], tc["name"], result))
                 yield f"data: {json.dumps({'type': 'tool_result', 'tool': tc['name'], 'success': result['success'], 'action_type': result['action_type'], 'data': result['data']})}\n\n"
 
-            # Commit all tool changes
             try:
                 db.commit()
-            except Exception:
+            except SQLAlchemyError:
                 db.rollback()
+                logger.exception("Saving AI tool changes failed in channel %s", channel_id)
                 yield f"data: {json.dumps({'type': 'tool_error', 'error': 'Failed to save changes'})}\n\n"
                 full_content += "\n\nSorry, I was unable to save the changes."
                 yield f"data: {json.dumps({'type': 'chunk', 'content': chr(10) + chr(10) + 'Sorry, I was unable to save the changes.'})}\n\n"
                 break
 
-            # Append tool results to conversation
             for tc_id, _tc_name, result in tool_results:
                 current_messages.append({
                     "role": "tool",
                     "tool_call_id": tc_id,
                     "content": result["result"],
                 })
-            # Loop: OpenAI will now generate a text response
 
         ai_msg = models.Message(channel_id=channel_id, role="assistant", content=full_content)
         db.add(ai_msg)
@@ -337,7 +334,5 @@ def create_message_stream(request: Request, channel_id: int, payload: schemas.Me
 
         yield f"data: {json.dumps({'type': 'ai_msg', 'message': schemas.MessageOut.model_validate(ai_msg).model_dump(mode='json')})}\n\n"
         yield "data: {\"type\": \"done\"}\n\n"
-
-        extract_insights(project_id, db)
 
     return StreamingResponse(stream_response(), media_type="text/event-stream")

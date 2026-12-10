@@ -1,181 +1,77 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useState } from "react";
 import useProjectStore from "../stores/projectStore";
 import useUIStore from "../stores/uiStore";
-import "./CommandPalette.css";
 
-const ACTIONS = [
-  { id: "home", label: "Go to Dashboard", icon: "\u2302", section: "Navigation" },
-  { id: "theme", label: "Toggle Theme", icon: "\u263D", section: "Actions" },
-  { id: "new-project", label: "New fund", icon: "+", section: "Actions" },
-];
+const TABS = [["pitches", "Pitches"], ["watchlist", "Watchlist"], ["decisions", "Decisions"], ["portfolio", "Portfolio"]];
 
-export default function CommandPalette() {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const inputRef = useRef(null);
-  const listRef = useRef(null);
-
-  const projects = useProjectStore((s) => s.projects);
-  const selectProject = useProjectStore((s) => s.selectProject);
-  const goHome = useProjectStore((s) => s.goHome);
+function useCommands() {
+  const { projects, projectId, projectName, goHome, openFund, openTab } = useProjectStore();
   const toggleTheme = useUIStore((s) => s.toggleTheme);
+  return [
+    { id: "home", group: "Go to", label: "Home", run: goHome },
+    ...(projectId ? TABS.map(([tab, label]) => ({ id: tab, group: projectName, label, run: () => openTab(tab) })) : []),
+    ...projects.map((p) => ({ id: `fund-${p.id}`, group: "Funds", label: p.name, run: () => openFund(p.id, p.name, p.role) })),
+    { id: "theme", group: "Settings", label: "Switch light / dark mode", run: toggleTheme },
+  ];
+}
 
-  // Build results list
-  const getResults = useCallback(() => {
-    const q = query.toLowerCase().trim();
-    const results = [];
+// Opens with ⌘K / Ctrl+K and finds funds and sections by name
+function Palette({ onClose }) {
+  const commands = useCommands();
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(0);
 
-    // Static actions
-    const matchedActions = ACTIONS.filter(
-      (a) => !q || a.label.toLowerCase().includes(q)
-    );
-    matchedActions.forEach((a) => results.push({ ...a, type: "action" }));
+  const q = query.trim().toLowerCase();
+  const results = commands.filter((c) => !q || c.label.toLowerCase().includes(q));
 
-    // Projects
-    const matchedProjects = projects.filter(
-      (p) => !q || p.name.toLowerCase().includes(q)
-    );
-    matchedProjects.forEach((p) =>
-      results.push({
-        id: `project-${p.id}`,
-        label: p.name,
-        icon: p.name[0]?.toUpperCase(),
-        section: "Funds",
-        type: "project",
-        data: p,
-      })
-    );
-
-    return results;
-  }, [query, projects]);
-
-  const results = getResults();
-
-  // Keyboard shortcut to open
-  useEffect(() => {
-    const handler = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        setOpen((prev) => !prev);
-        setQuery("");
-        setSelectedIndex(0);
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, []);
-
-  // Focus input when opened
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [open]);
-
-  // Scroll selected item into view
-  useEffect(() => {
-    const el = listRef.current?.children[selectedIndex];
-    el?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex]);
-
-  const execute = (item) => {
-    setOpen(false);
-    setQuery("");
-
-    if (item.type === "project") {
-      selectProject(item.data.id, item.data.name, item.data.role);
-    } else if (item.id === "home") {
-      goHome();
-    } else if (item.id === "theme") {
-      toggleTheme();
-    } else if (item.id === "new-project") {
-      // Focus the sidebar create input
-      const addBtn = document.querySelector(".sidebar-add-btn");
-      if (addBtn) addBtn.click();
-    }
+  const run = (command) => {
+    onClose();
+    command.run();
   };
 
-  const handleKeyDown = (e) => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setSelectedIndex((i) => Math.min(i + 1, results.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSelectedIndex((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter" && results[selectedIndex]) {
-      e.preventDefault();
-      execute(results[selectedIndex]);
-    } else if (e.key === "Escape") {
-      setOpen(false);
-    }
+  const onKeyDown = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setSelected((i) => Math.min(i + 1, results.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setSelected((i) => Math.max(i - 1, 0)); }
+    else if (e.key === "Enter" && results[selected]) { e.preventDefault(); run(results[selected]); }
+    else if (e.key === "Escape") onClose();
   };
-
-  if (!open) return null;
-
-  // Group results by section
-  const sections = {};
-  results.forEach((r) => {
-    if (!sections[r.section]) sections[r.section] = [];
-    sections[r.section].push(r);
-  });
-
-  let flatIndex = 0;
 
   return (
-    <>
-      <div className="cmd-overlay" onClick={() => setOpen(false)} />
-      <div className="cmd-palette">
-        <div className="cmd-input-wrap">
-          <span className="cmd-search-icon">{"\u2315"}</span>
-          <input
-            ref={inputRef}
-            className="cmd-input"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelectedIndex(0);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Search funds, actions..."
-          />
-          <kbd className="cmd-kbd">esc</kbd>
-        </div>
-
-        <div className="cmd-results" ref={listRef}>
-          {results.length === 0 && (
-            <div className="cmd-empty">No results found</div>
-          )}
-          {Object.entries(sections).map(([section, items]) => (
-            <div key={section}>
-              <div className="cmd-section">{section}</div>
-              {items.map((item) => {
-                const idx = flatIndex++;
-                return (
-                  <button
-                    key={item.id}
-                    className={`cmd-item ${idx === selectedIndex ? "cmd-item-selected" : ""}`}
-                    onClick={() => execute(item)}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                  >
-                    <span className="cmd-item-icon">{item.icon}</span>
-                    <span className="cmd-item-label">{item.label}</span>
-                    {item.type === "project" && (
-                      <span className="cmd-item-hint">Open fund</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+    <div className="overlay" onClick={onClose}>
+      <div className="palette" role="dialog" aria-label="Jump to" onClick={(e) => e.stopPropagation()}>
+        <input className="palette-input" value={query} autoFocus placeholder="Jump to a fund or section…"
+          onChange={(e) => { setQuery(e.target.value); setSelected(0); }} onKeyDown={onKeyDown}
+          role="combobox" aria-expanded="true" aria-controls="palette-results"
+          aria-activedescendant={results[selected] ? `cmd-${results[selected].id}` : undefined} />
+        <ul className="palette-results" id="palette-results" role="listbox">
+          {results.map((c, i) => (
+            <li key={c.id} id={`cmd-${c.id}`} role="option" aria-selected={i === selected}
+              className={i === selected ? "is-selected" : ""}
+              onMouseEnter={() => setSelected(i)} onClick={() => run(c)}>
+              <span>{c.label}</span>
+              <span className="palette-group">{c.group}</span>
+            </li>
           ))}
-        </div>
-
-        <div className="cmd-footer">
-          <span><kbd>{"\u2191"}</kbd><kbd>{"\u2193"}</kbd> navigate</span>
-          <span><kbd>{"\u23CE"}</kbd> select</span>
-          <span><kbd>esc</kbd> close</span>
-        </div>
+          {results.length === 0 && <li className="palette-empty">Nothing matches “{query}”</li>}
+        </ul>
       </div>
-    </>
+    </div>
   );
+}
+
+export default function CommandPalette() {
+  const { paletteOpen, setPaletteOpen } = useUIStore();
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen(!useUIStore.getState().paletteOpen);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setPaletteOpen]);
+
+  return paletteOpen ? <Palette onClose={() => setPaletteOpen(false)} /> : null;
 }

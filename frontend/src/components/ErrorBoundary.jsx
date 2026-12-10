@@ -1,29 +1,22 @@
 import { Component } from "react";
 
 export default class ErrorBoundary extends Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
+  state = { error: null };
 
   static getDerivedStateFromError(error) {
-    return { hasError: true, error };
+    return { error };
   }
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="error-boundary">
-          <div className="error-boundary-card">
-            <h2>Something went wrong</h2>
-            <p>{this.state.error?.message || "An unexpected error occurred."}</p>
-            <button onClick={() => window.location.reload()}>
-              Reload App
-            </button>
-          </div>
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="center-page">
+        <div className="center-card">
+          <h1>Something went wrong</h1>
+          <p className="muted">{this.state.error.message || "An unexpected error occurred."}</p>
+          <button className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
         </div>
-      );
-    }
-    return this.props.children;
+      </div>
+    );
   }
 }

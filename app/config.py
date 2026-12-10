@@ -1,13 +1,9 @@
 """
 App settings from environment variables. Required secrets fail fast at startup
-(REQUIREMENTS.md §3) instead of falling back to a public default.
+instead of falling back to a public default.
 """
 import os
 import sys
-
-from dotenv import load_dotenv
-
-load_dotenv()
 
 APP_ENV = os.getenv("APP_ENV", "development")  # "development" or "production"
 IS_PRODUCTION = APP_ENV == "production"

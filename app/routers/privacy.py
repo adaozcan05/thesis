@@ -1,18 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
-from typing import List
+from fastapi import APIRouter, HTTPException, Request
 
-from ..auth import get_current_user, get_db
-from ..dependencies import _require_role, _get_project_for_channel, _get_project_for_thread
-from ..access import (
-    can_manage_permissions, validate_child_visibility,
-    load_user_grants, require_view,
-)
 from .. import models, schemas
+from ..access import (
+    can_manage_permissions,
+    load_user_grants,
+    require_view,
+    validate_child_visibility,
+)
+from ..auth import CurrentUser, SessionDep
+from ..dependencies import _require_role
 
 router = APIRouter(tags=["permissions"])
 
-# --- Mapping item_type string to model class ---
 ITEM_MODELS = {
     "thread": models.Thread,
     "channel": models.Channel,
@@ -21,6 +20,7 @@ ITEM_MODELS = {
     "task": models.Task,
 }
 
+# URL segment -> ItemAccess.item_type
 ITEM_TYPE_DB_NAMES = {
     "threads": "thread",
     "channels": "channel",
@@ -31,7 +31,7 @@ ITEM_TYPE_DB_NAMES = {
 
 
 def _get_item_and_project(item_type_slug: str, item_id: int, current_user, db):
-    """Load item, resolve project membership, and return (item, item_type, project, membership, parent_thread)."""
+    """Returns (item, item_type, project, membership, parent_thread). Requires editor role in the fund."""
     item_type = ITEM_TYPE_DB_NAMES.get(item_type_slug)
     if not item_type:
         raise HTTPException(status_code=400, detail=f"Invalid item type: {item_type_slug}")
@@ -41,7 +41,6 @@ def _get_item_and_project(item_type_slug: str, item_id: int, current_user, db):
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
 
-    # Resolve project_id and parent thread
     parent_thread = None
     if item_type == "thread":
         project_id = item.project_id
@@ -56,24 +55,21 @@ def _get_item_and_project(item_type_slug: str, item_id: int, current_user, db):
     return item, item_type, project, membership, parent_thread
 
 
-# --- Set visibility + edit_permission ---
-
 @router.patch("/{item_type_slug}/{item_id}/permissions")
 def set_item_permissions(
     request: Request,
     item_type_slug: str,
     item_id: int,
     payload: schemas.VisibilityUpdate,
-    current_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: CurrentUser,
+    db: SessionDep,
 ):
-    item, item_type, project, membership, parent_thread = _get_item_and_project(
+    item, _, _, membership, parent_thread = _get_item_and_project(
         item_type_slug, item_id, current_user, db,
     )
     if not can_manage_permissions(item, current_user, membership):
         raise HTTPException(status_code=403, detail="You cannot change permissions on this item")
 
-    # Validate child visibility against parent thread
     if parent_thread and not validate_child_visibility(payload.visibility, parent_thread):
         raise HTTPException(
             status_code=422,
@@ -83,11 +79,6 @@ def set_item_permissions(
     item.visibility = payload.visibility
     if payload.edit_permission is not None:
         item.edit_permission = payload.edit_permission
-
-    # Also update is_private for backward compat
-    if hasattr(item, "is_private"):
-        item.is_private = payload.visibility == "private"
-
     db.commit()
     return {
         "detail": "Permissions updated",
@@ -96,17 +87,15 @@ def set_item_permissions(
     }
 
 
-# --- Per-item access grants ---
-
-@router.get("/{item_type_slug}/{item_id}/access", response_model=List[schemas.ItemAccessOut])
+@router.get("/{item_type_slug}/{item_id}/access", response_model=list[schemas.ItemAccessOut])
 def list_item_access(
     request: Request,
     item_type_slug: str,
     item_id: int,
-    current_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: CurrentUser,
+    db: SessionDep,
 ):
-    item, item_type, project, membership, parent_thread = _get_item_and_project(
+    item, item_type, _, membership, parent_thread = _get_item_and_project(
         item_type_slug, item_id, current_user, db,
     )
     grants = load_user_grants(db, current_user.id)
@@ -124,7 +113,7 @@ def list_item_access(
             id=r.id,
             user_id=r.user_id,
             email=user.email if user else None,
-            display_name=getattr(user, "display_name", None) if user else None,
+            display_name=user.display_name if user else None,
             permission=r.permission,
             created_at=r.created_at,
         ))
@@ -137,16 +126,15 @@ def grant_item_access(
     item_type_slug: str,
     item_id: int,
     payload: schemas.ItemAccessGrant,
-    current_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: CurrentUser,
+    db: SessionDep,
 ):
-    item, item_type, project, membership, parent_thread = _get_item_and_project(
+    item, item_type, project, membership, _ = _get_item_and_project(
         item_type_slug, item_id, current_user, db,
     )
     if not can_manage_permissions(item, current_user, membership):
         raise HTTPException(status_code=403, detail="You cannot manage access on this item")
 
-    # Check target user exists and is a project member
     target_user = db.get(models.User, payload.user_id)
     if not target_user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -158,7 +146,6 @@ def grant_item_access(
     if not target_membership:
         raise HTTPException(status_code=400, detail="User is not a member of this project")
 
-    # Upsert
     existing = (
         db.query(models.ItemAccess)
         .filter(
@@ -189,7 +176,7 @@ def grant_item_access(
         id=grant.id,
         user_id=grant.user_id,
         email=target_user.email,
-        display_name=getattr(target_user, "display_name", None),
+        display_name=target_user.display_name,
         permission=grant.permission,
         created_at=grant.created_at,
     )
@@ -201,10 +188,10 @@ def revoke_item_access(
     item_type_slug: str,
     item_id: int,
     payload: schemas.ItemAccessRevoke,
-    current_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: CurrentUser,
+    db: SessionDep,
 ):
-    item, item_type, project, membership, parent_thread = _get_item_and_project(
+    item, item_type, _, membership, _ = _get_item_and_project(
         item_type_slug, item_id, current_user, db,
     )
     if not can_manage_permissions(item, current_user, membership):
@@ -227,18 +214,16 @@ def revoke_item_access(
     return {"detail": "Access revoked"}
 
 
-# --- AI access toggle ---
-
 @router.patch("/{item_type_slug}/{item_id}/ai-access")
 def set_ai_access(
     request: Request,
     item_type_slug: str,
     item_id: int,
     payload: schemas.AiAccessUpdate,
-    current_user: models.User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    current_user: CurrentUser,
+    db: SessionDep,
 ):
-    item, item_type, project, membership, parent_thread = _get_item_and_project(
+    item, _, _, membership, _ = _get_item_and_project(
         item_type_slug, item_id, current_user, db,
     )
     if not can_manage_permissions(item, current_user, membership):

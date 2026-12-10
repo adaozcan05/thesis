@@ -2,15 +2,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Request
 
+from .. import models, schemas
 from ..access import filter_visible, load_user_grants
-from ..auth import get_current_user, get_db
+from ..auth import CurrentUser, SessionDep
 from ..dependencies import _require_role, limiter
 from ..services import market_data
 from ..services.portfolio import PositionInput, compute
-from .. import models, schemas
 
 router = APIRouter(tags=["portfolio"])
 
@@ -30,8 +29,8 @@ def _check_date(d: date, label: str) -> date:
 
 @router.get("/projects/{project_id}/portfolio", response_model=schemas.PortfolioOut)
 @limiter.limit("30/minute")
-def get_portfolio(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    project, membership = _require_role(project_id, current_user, db, "viewer")
+def get_portfolio(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
+    _, membership = _require_role(project_id, current_user, db, "viewer")
     rows = (db.query(models.Position).filter(models.Position.project_id == project_id)
             .order_by(models.Position.entry_date).all())
     if not rows:
@@ -91,7 +90,7 @@ def get_portfolio(request: Request, project_id: int, current_user: models.User =
 @router.post("/projects/{project_id}/positions", response_model=schemas.PositionOut, status_code=201)
 @limiter.limit("20/minute")
 def open_position(request: Request, project_id: int, payload: schemas.PositionOpen,
-                  current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+                  current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "admin")
     thread = db.get(models.Thread, payload.thread_id)
     if not thread or thread.project_id != project_id:
@@ -130,7 +129,7 @@ def open_position(request: Request, project_id: int, payload: schemas.PositionOp
 @router.post("/positions/{position_id}/close", response_model=schemas.PositionOut)
 @limiter.limit("20/minute")
 def close_position(request: Request, position_id: int, payload: schemas.PositionClose,
-                   current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+                   current_user: CurrentUser, db: SessionDep):
     pos = db.get(models.Position, position_id)
     if not pos:
         raise HTTPException(status_code=404, detail="Position not found")
@@ -152,7 +151,7 @@ def close_position(request: Request, position_id: int, payload: schemas.Position
 
 
 @router.delete("/positions/{position_id}", status_code=204)
-def delete_position(request: Request, position_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def delete_position(request: Request, position_id: int, current_user: CurrentUser, db: SessionDep):
     """Remove a position entered by mistake. Closing is the normal way to exit."""
     pos = db.get(models.Position, position_id)
     if not pos:

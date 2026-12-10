@@ -1,16 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
-from typing import List
+from fastapi import APIRouter, Request
 
-from ..auth import get_current_user, get_db
-from ..dependencies import _require_role, limiter
 from .. import models, schemas
+from ..auth import CurrentUser, SessionDep
+from ..dependencies import _require_role, limiter
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
 
-@router.get("", response_model=List[schemas.ProjectOut])
-def list_projects(request: Request, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.get("", response_model=list[schemas.ProjectOut])
+def list_projects(request: Request, current_user: CurrentUser, db: SessionDep):
     memberships = (
         db.query(models.ProjectMember)
         .filter(models.ProjectMember.user_id == current_user.id)
@@ -26,7 +24,7 @@ def list_projects(request: Request, current_user: models.User = Depends(get_curr
 
 @router.post("", response_model=schemas.ProjectOut)
 @limiter.limit("10/minute")
-def create_project(request: Request, payload: schemas.ProjectCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def create_project(request: Request, payload: schemas.ProjectCreate, current_user: CurrentUser, db: SessionDep):
     p = models.Project(name=payload.name, owner_id=current_user.id)
     db.add(p)
     db.flush()
@@ -38,7 +36,7 @@ def create_project(request: Request, payload: schemas.ProjectCreate, current_use
 
 
 @router.patch("/{project_id}", response_model=schemas.ProjectOut)
-def rename_project(request: Request, project_id: int, payload: schemas.ProjectRename, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def rename_project(request: Request, project_id: int, payload: schemas.ProjectRename, current_user: CurrentUser, db: SessionDep):
     project, membership = _require_role(project_id, current_user, db, "admin")
     project.name = payload.name
     db.commit()
@@ -47,7 +45,7 @@ def rename_project(request: Request, project_id: int, payload: schemas.ProjectRe
 
 
 @router.delete("/{project_id}", status_code=204)
-def delete_project(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def delete_project(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "owner")
     project = db.get(models.Project, project_id)
     db.delete(project)

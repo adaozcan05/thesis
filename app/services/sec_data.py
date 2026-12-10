@@ -234,8 +234,8 @@ def financials_as_text(report: dict) -> str:
     fin = report["financials"]
     if not fin["rows"]:
         return ""
-    lines = [f"SEC-reported annual figures for {report['name']} (source: annual reports filed with SEC EDGAR; "
-             f"currency {fin['currency']}; columns are fiscal years by their end date):"]
+    lines = [(f"SEC-reported annual figures for {report['name']} (source: annual reports filed with SEC EDGAR; "
+              f"currency {fin['currency']}; columns are fiscal years by their end date):")]
     for r in fin["rows"]:
         cells = []
         for p in fin["periods"]:

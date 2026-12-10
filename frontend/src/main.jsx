@@ -1,16 +1,20 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.jsx'
-import { ToastProvider } from './components/Toast.jsx'
-import ErrorBoundary from './components/ErrorBoundary.jsx'
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { ConfirmProvider } from "./components/Confirm";
+import "./styles/base.css";
+import "./styles/shell.css";
+import "./styles/pages.css";
+import "./styles/pitch.css";
+import "./styles/public.css";
 
-createRoot(document.getElementById('root')).render(
+createRoot(document.getElementById("root")).render(
   <StrictMode>
     <ErrorBoundary>
-      <ToastProvider>
+      <ConfirmProvider>
         <App />
-      </ToastProvider>
+      </ConfirmProvider>
     </ErrorBoundary>
   </StrictMode>,
-)
+);

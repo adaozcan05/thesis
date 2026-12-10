@@ -19,13 +19,13 @@ Overrides:
   - Thread visibility is a ceiling for child items
 """
 
-from sqlalchemy.orm import Session
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
 from . import models
 from .dependencies import ROLE_LEVELS
 
 VISIBILITY_LEVELS = {"all": 0, "editors": 1, "admins": 2, "private": 3}
-EDIT_LEVELS = {"editors": 1, "admins": 2, "owner_only": 3}
 
 ITEM_TYPE_MAP = {
     models.Thread: "thread",
@@ -45,7 +45,8 @@ def _get_item_type(item) -> str:
 
 
 def _get_creator_id(item) -> int | None:
-    return getattr(item, "created_by_id", None) or getattr(item, "owner_id", None)
+    # A pitch's "creator" is its owner, which can be reassigned
+    return item.owner_id if isinstance(item, models.Thread) else item.created_by_id
 
 
 def load_user_grants(db: Session, user_id: int) -> set[tuple[str, int, str]]:
@@ -68,13 +69,11 @@ def _has_grant(grants: set | None, item_type: str, item_id: int, permission: str
 
 def effective_visibility(item, parent_thread=None) -> str:
     """Return the effective visibility, accounting for thread cascade."""
-    item_vis = getattr(item, "visibility", "all")
     if parent_thread is None or isinstance(item, models.Thread):
-        return item_vis
-    thread_vis = getattr(parent_thread, "visibility", "all")
-    if VISIBILITY_LEVELS.get(thread_vis, 0) > VISIBILITY_LEVELS.get(item_vis, 0):
-        return thread_vis
-    return item_vis
+        return item.visibility
+    if VISIBILITY_LEVELS.get(parent_thread.visibility, 0) > VISIBILITY_LEVELS.get(item.visibility, 0):
+        return parent_thread.visibility
+    return item.visibility
 
 
 def can_view(
@@ -84,7 +83,6 @@ def can_view(
     parent_thread=None,
     grants: set | None = None,
 ) -> bool:
-    """Check if user can view this item."""
     if _is_privileged(membership):
         return True
 
@@ -95,24 +93,18 @@ def can_view(
     vis = effective_visibility(item, parent_thread)
     user_level = ROLE_LEVELS.get(membership.role, 0)
 
-    if vis == "all":
+    if vis == "all" or (vis == "editors" and user_level >= ROLE_LEVELS["editor"]):
         return True
-    elif vis == "editors":
-        if user_level >= ROLE_LEVELS["editor"]:
-            return True
     # "admins" and "private" fall through (admin already returned True above)
 
-    # Check explicit grants on this item
-    item_type = _get_item_type(item)
-    if _has_grant(grants, item_type, item.id, "view"):
+    if _has_grant(grants, _get_item_type(item), item.id, "view"):
         return True
-
-    # Check parent thread grant for child items
-    if parent_thread and not isinstance(item, models.Thread):
-        if _has_grant(grants, "thread", parent_thread.id, "view"):
-            return True
-
-    return False
+    # A grant on the pitch covers everything in it
+    return bool(
+        parent_thread
+        and not isinstance(item, models.Thread)
+        and _has_grant(grants, "thread", parent_thread.id, "view")
+    )
 
 
 def can_edit(
@@ -129,24 +121,14 @@ def can_edit(
     if _is_privileged(membership):
         return True
 
-    edit_perm = getattr(item, "edit_permission", "editors")
-    user_level = ROLE_LEVELS.get(membership.role, 0)
-    creator_id = _get_creator_id(item)
-
-    if edit_perm == "editors":
-        if user_level >= ROLE_LEVELS["editor"]:
-            return True
-    elif edit_perm == "owner_only":
-        if creator_id == user.id:
-            return True
+    edit_perm = item.edit_permission
+    if edit_perm == "editors" and ROLE_LEVELS.get(membership.role, 0) >= ROLE_LEVELS["editor"]:
+        return True
+    if edit_perm == "owner_only" and _get_creator_id(item) == user.id:
+        return True
     # "admins" → non-admins can't edit (admin already returned True)
 
-    # Check explicit edit grant
-    item_type = _get_item_type(item)
-    if _has_grant(grants, item_type, item.id, "edit"):
-        return True
-
-    return False
+    return _has_grant(grants, _get_item_type(item), item.id, "edit")
 
 
 def require_view(item, user, membership, parent_thread=None, grants=None):
@@ -163,7 +145,6 @@ def require_edit(item, user, membership, parent_thread=None, grants=None):
 
 
 def filter_visible(items, user, membership, parent_thread=None, grants=None):
-    """Filter a list of items to only those the user can view."""
     return [item for item in items if can_view(item, user, membership, parent_thread, grants)]
 
 
@@ -178,9 +159,9 @@ def filter_ai_visible(items, parent_thread=None):
     """Filter items to only those with ai_access=True. Respects thread cascade."""
     result = []
     for item in items:
-        if not getattr(item, "ai_access", True):
+        if not item.ai_access:
             continue
-        if parent_thread and not getattr(parent_thread, "ai_access", True):
+        if parent_thread and not parent_thread.ai_access:
             continue
         result.append(item)
     return result
@@ -188,6 +169,6 @@ def filter_ai_visible(items, parent_thread=None):
 
 def validate_child_visibility(child_visibility: str, parent_thread) -> bool:
     """Validate that a child's visibility is not less restrictive than the parent thread."""
-    thread_level = VISIBILITY_LEVELS.get(getattr(parent_thread, "visibility", "all"), 0)
+    thread_level = VISIBILITY_LEVELS.get(parent_thread.visibility, 0)
     child_level = VISIBILITY_LEVELS.get(child_visibility, 0)
     return child_level >= thread_level

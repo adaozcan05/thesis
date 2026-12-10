@@ -1,25 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import useProjectStore from "../stores/projectStore";
+import { canEditFund } from "../pitch";
 import { formatPrice, formatCompactMoney, formatRatio } from "../format";
 import Icon from "./Icon";
-import { Change } from "./MarketPanel";
-
-function YearPosition({ quote }) {
-  const { year_low: lo, year_high: hi, price } = quote;
-  if (lo == null || hi == null || hi <= lo) return <span className="wl-dim">—</span>;
-  const pos = Math.min(100, Math.max(0, ((price - lo) / (hi - lo)) * 100));
-  return (
-    <div className="wl-pos" title={`52-week range ${formatPrice(lo, quote.currency)} – ${formatPrice(hi, quote.currency)}`}>
-      <div className="mk-range-track"><span className="mk-range-marker" style={{ left: `${pos}%` }} /></div>
-      <span className="sr-only">{Math.round(pos)}% of the way from the 52-week low to the high</span>
-    </div>
-  );
-}
+import PageHeader from "./PageHeader";
+import { Change, RangeBar } from "./MarketPanel";
 
 export default function WatchlistView({ projectId, projectName, projectRole }) {
-  const openThread = useProjectStore((s) => s.openThread);
-  const canEdit = projectRole === "owner" || projectRole === "admin" || projectRole === "editor";
+  const openPitch = useProjectStore((s) => s.openPitch);
+  const canEdit = canEditFund(projectRole);
 
   const [items, setItems] = useState(null);
   const [quotes, setQuotes] = useState({});
@@ -32,9 +22,7 @@ export default function WatchlistView({ projectId, projectName, projectRole }) {
   const load = useCallback(async () => {
     const list = await api.listWatchlist(projectId);
     setItems(list);
-    if (list.length) {
-      api.getQuotes(list.map((i) => i.ticker)).then(setQuotes).catch(() => {});
-    }
+    if (list.length) api.getQuotes(list.map((i) => i.ticker)).then(setQuotes).catch(() => {});
   }, [projectId]);
 
   useEffect(() => { load().catch(() => setItems([])); }, [load]);
@@ -67,14 +55,15 @@ export default function WatchlistView({ projectId, projectName, projectRole }) {
     }
   };
 
+  // Turning a name into a pitch keeps the watchlist note as the pitch's first research note
   const pitchIt = async (item) => {
     setBusyId(item.id);
     try {
-      const name = quotes[item.ticker]?.name || item.ticker;
-      const pitch = await api.createThread(projectId, name, { ticker: item.ticker, direction: "long" });
+      const title = quotes[item.ticker]?.name || item.ticker;
+      const pitch = await api.createPitch(projectId, { title, ticker: item.ticker, direction: "long" });
       if (item.note) await api.createStickyNote(pitch.id, `From the watchlist: ${item.note}`);
       await api.removeFromWatchlist(item.id);
-      openThread(pitch.id);
+      openPitch(pitch.id);
     } catch (err) {
       setError(err.message);
       setBusyId(null);
@@ -82,57 +71,49 @@ export default function WatchlistView({ projectId, projectName, projectRole }) {
   };
 
   return (
-    <div className="pt">
-      <div className="pt-header">
-        <div>
-          <h1 className="pt-title">Watchlist</h1>
-          <p className="pt-subtitle">
-            Names {projectName} is keeping an eye on. When one looks interesting, turn it into a pitch.
-          </p>
-        </div>
-      </div>
+    <div className="page">
+      <PageHeader kicker={projectName} title="Watchlist">
+        Names the fund is keeping an eye on. When one looks interesting, turn it into a pitch.
+      </PageHeader>
 
       {canEdit && (
-        <form className="pt-new wl-add" onSubmit={add}>
-          <div className="pt-new-fields">
-            <label className="pt-field pt-field-ticker">
-              <span>Ticker</span>
-              <input value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())}
-                placeholder="MSFT" maxLength={12} required />
-            </label>
-            <label className="pt-field pt-field-grow">
-              <span>Why watch it? <em className="wl-optional">optional</em></span>
-              <input value={note} onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g. Waiting for a pullback after earnings" maxLength={300} />
-            </label>
-            <button type="submit" className="pt-btn pt-btn-primary wl-add-btn" disabled={!ticker.trim() || adding}>
-              <Icon name="add" /> {adding ? "Checking…" : "Add"}
+        <form className="inline-form" onSubmit={add}>
+          <label className="field field-ticker">
+            <span>Ticker</span>
+            <input value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} placeholder="MSFT" maxLength={12} required />
+          </label>
+          <label className="field field-grow">
+            <span>Why watch it? <em className="muted">Optional</em></span>
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Waiting for a pullback after earnings" maxLength={300} />
+          </label>
+          <div className="inline-form-actions">
+            <button type="submit" className="btn btn-primary" disabled={!ticker.trim() || adding}>
+              {adding ? "Checking…" : "Add to watchlist"}
             </button>
           </div>
-          <p className="wl-hint">Use Yahoo Finance tickers: <code>AAPL</code>, <code>RR.L</code> for London, <code>MC.PA</code> for Paris.</p>
-          {error && <p className="pt-error">{error}</p>}
+          <p className="hint">Yahoo Finance tickers: <code>AAPL</code>, <code>RR.L</code> for London, <code>MC.PA</code> for Paris.</p>
+          {error && <p className="form-error">{error}</p>}
         </form>
       )}
 
       {items === null ? (
-        <div className="pt-loading">Loading watchlist…</div>
+        <p className="loading">Loading watchlist…</p>
       ) : items.length === 0 ? (
-        <div className="pt-empty">
-          <Icon name="visibility" className="pt-empty-icon" />
-          <p className="pt-empty-title">Nothing on the watchlist yet</p>
-          <p className="pt-empty-text">Add tickers the club wants to track before anyone commits to a full pitch.</p>
+        <div className="empty">
+          <p className="empty-title">Nothing on the watchlist yet</p>
+          <p>Add tickers the fund wants to track before anyone commits to a full pitch.</p>
         </div>
       ) : (
-        <div className="wl-table-wrap">
-          <table className="wl-table">
+        <div className="table-wrap">
+          <table className="table">
             <thead>
               <tr>
                 <th scope="col">Company</th>
-                <th scope="col" className="wl-num">Price</th>
-                <th scope="col" className="wl-num">Today</th>
-                <th scope="col">52-week</th>
-                <th scope="col" className="wl-num">Fwd P/E</th>
-                <th scope="col" className="wl-num">Mkt cap</th>
+                <th scope="col" className="num">Price</th>
+                <th scope="col" className="num">Today</th>
+                <th scope="col">52-week range</th>
+                <th scope="col" className="num">Fwd P/E</th>
+                <th scope="col" className="num">Mkt cap</th>
                 <th scope="col">Note</th>
                 {canEdit && <th scope="col"><span className="sr-only">Actions</span></th>}
               </tr>
@@ -143,22 +124,22 @@ export default function WatchlistView({ projectId, projectName, projectRole }) {
                 return (
                   <tr key={item.id}>
                     <th scope="row">
-                      <span className="pt-ticker">{item.ticker}</span>
-                      <span className="wl-name">{q?.name || (q === null ? "No data" : "…")}</span>
+                      <span className="pitch-name">
+                        <span className="ticker">{item.ticker}</span>
+                        <span>{q?.name || (q === null ? "No data" : "…")}</span>
+                      </span>
                     </th>
-                    <td className="wl-num wl-strong">{q ? formatPrice(q.price, q.currency) : "—"}</td>
-                    <td className="wl-num">{q ? <Change pct={q.change_pct} /> : "—"}</td>
-                    <td>{q ? <YearPosition quote={q} /> : "—"}</td>
-                    <td className="wl-num">{q ? formatRatio(q.pe_forward) : "—"}</td>
-                    <td className="wl-num">{q ? formatCompactMoney(q.market_cap, q.currency) : "—"}</td>
-                    <td className="wl-note">{item.note || <span className="wl-dim">—</span>}</td>
+                    <td className="num strong">{q ? formatPrice(q.price, q.currency) : "—"}</td>
+                    <td className="num">{q ? <Change pct={q.change_pct} /> : "—"}</td>
+                    <td>{q ? <RangeBar low={q.year_low} high={q.year_high} value={q.price} currency={q.currency} compact /> : "—"}</td>
+                    <td className="num">{q ? formatRatio(q.pe_forward) : "—"}</td>
+                    <td className="num">{q ? formatCompactMoney(q.market_cap, q.currency) : "—"}</td>
+                    <td className="watch-note">{item.note || <span className="muted">—</span>}</td>
                     {canEdit && (
-                      <td className="wl-actions">
-                        <button className="pt-btn" disabled={busyId === item.id} onClick={() => pitchIt(item)}>
-                          Pitch it
-                        </button>
-                        <button className="pp-icon-btn" disabled={busyId === item.id} onClick={() => remove(item)}
-                          title={`Remove ${item.ticker}`} aria-label={`Remove ${item.ticker} from the watchlist`}>
+                      <td className="row-actions">
+                        <button className="btn btn-sm" disabled={busyId === item.id} onClick={() => pitchIt(item)}>Pitch it</button>
+                        <button className="icon-btn" disabled={busyId === item.id} onClick={() => remove(item)}
+                          aria-label={`Remove ${item.ticker} from the watchlist`} title="Remove">
                           <Icon name="close" />
                         </button>
                       </td>

@@ -7,6 +7,7 @@ failures surface as MarketDataError rather than crashing a request. To switch
 to a paid provider later, reimplement the three public functions below.
 """
 import logging
+import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -59,7 +60,7 @@ def _num(value):
         f = float(value)
     except (TypeError, ValueError):
         return None
-    return f if f == f and abs(f) != float("inf") else None
+    return f if math.isfinite(f) else None
 
 
 def _fetch_quote(ticker: str) -> dict:
@@ -77,7 +78,7 @@ def _fetch_quote(ticker: str) -> dict:
     try:
         info = t.info or {}
     except Exception:
-        logger.info("Key stats unavailable for %s", ticker)
+        logger.info("Key stats unavailable for %s", ticker, exc_info=True)
         info = {}
 
     currency, scale = _unit_scale(currency)
@@ -133,12 +134,13 @@ def get_history(ticker: str, range_: str) -> list[dict]:
         try:
             currency = yf.Ticker(ticker).fast_info.currency
         except Exception:
+            logger.debug("Currency unavailable for %s", ticker, exc_info=True)
             currency = None
         _, scale = _unit_scale(currency)
         return [
             {"date": idx.strftime("%Y-%m-%d"), "close": round(float(close) * scale, 4)}
             for idx, close in df["Close"].items()
-            if close == close  # skip NaN rows
+            if not math.isnan(close)
         ]
 
     return _cached(("history", ticker, range_), HISTORY_TTL, fetch)
@@ -163,9 +165,10 @@ def get_daily_closes(ticker: str, start) -> list[tuple]:
         try:
             currency = t.fast_info.currency
         except Exception:
+            logger.debug("Currency unavailable for %s", ticker, exc_info=True)
             currency = None
         _, scale = _unit_scale(currency)
-        return [(idx.date(), float(close) * scale) for idx, close in df["Close"].items() if close == close]
+        return [(idx.date(), float(close) * scale) for idx, close in df["Close"].items() if not math.isnan(close)]
 
     rows = _cached(("daily", ticker), HISTORY_TTL, fetch)
     return [r for r in rows if r[0] >= start]

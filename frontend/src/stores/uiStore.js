@@ -1,40 +1,26 @@
 import { create } from "zustand";
 
-const useUIStore = create((set, get) => ({
-  sidebarCollapsed: false,
-  showAI: false,
-  showProfile: false,
-  showMembers: false,
-  showActivity: false,
-  showOnboarding: !localStorage.getItem("onboarding_done"),
-  theme: localStorage.getItem("theme") || "light",
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
+}
 
-  toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
-  setShowAI: (val) => set({ showAI: val }),
-  setShowProfile: (val) => set({ showProfile: val }),
-  setShowMembers: (val) => set({ showMembers: val }),
-  setShowActivity: (val) => set({ showActivity: val }),
-  setShowOnboarding: (val) => set({ showOnboarding: val }),
+const initialTheme = localStorage.getItem("theme")
+  || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+applyTheme(initialTheme);
+
+const useUIStore = create((set, get) => ({
+  theme: initialTheme,
+  showMembers: false,
+  paletteOpen: false,
 
   toggleTheme: () => {
-    const newTheme = get().theme === "dark" ? "light" : "dark";
-    set({ theme: newTheme });
-    document.documentElement.setAttribute("data-theme", newTheme);
-    localStorage.setItem("theme", newTheme);
+    const theme = get().theme === "dark" ? "light" : "dark";
+    applyTheme(theme);
+    set({ theme });
   },
-
-  closeAllPanels: () => {
-    set({
-      showAI: false,
-      showMembers: false,
-      showActivity: false,
-    });
-  },
-
-  // Initialize theme on mount
-  initTheme: () => {
-    document.documentElement.setAttribute("data-theme", get().theme);
-  },
+  setShowMembers: (showMembers) => set({ showMembers }),
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 }));
 
 export default useUIStore;

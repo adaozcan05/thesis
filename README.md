@@ -73,12 +73,12 @@ flowchart LR
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, Vite, Zustand; charts are hand-written SVG (no chart library) |
+| Frontend | React 19, Vite, Zustand; plain CSS with light and dark themes; charts are hand-written SVG (no chart library) |
 | Backend | Python 3.12, FastAPI, SQLAlchemy, Alembic migrations, slowapi rate limiting |
 | Database | PostgreSQL 16 (Docker) |
 | Data | yfinance (Yahoo Finance), SEC EDGAR APIs (free, no key) |
 | AI | OpenAI chat completions with JSON outputs and tool calls |
-| Tests | pytest: unit tests for the portfolio maths, API tests for security |
+| Tests and lint | pytest (portfolio maths unit tests, API security tests), ruff, ESLint |
 
 **Access control.** Members of a fund have a role (owner, admin, editor, viewer), and every pitch, channel, document, note and task can be restricted further (visible to everyone, editors, admins or only its creator, plus individual grants). The AI only ever sees what the person asking can see, and items can be hidden from the AI entirely.
 
@@ -96,7 +96,7 @@ alembic/versions/    database migrations
 frontend/src/
   components/        PitchList, PitchPage, MarketPanel, SecPanel, Voting,
                      DevilsAdvocate, PortfolioView, LineChart, ...
-  pitch.css          styles for the investment-club features
+  styles/            design tokens and page styles (base, shell, pages, pitch, public)
 tests/               pytest suite
 scripts/             screenshot capture for this README
 seed.py              demo club with members, pitches, votes and positions
@@ -130,6 +130,8 @@ Log in as `demo.analyst@example.com` / `demo1234` to explore the demo club. Ever
 ```bash
 pip install -r requirements-dev.txt
 pytest
+ruff check app tests seed.py scripts
+cd frontend && npm run lint
 ```
 
 The API tests create a throwaway `thesis_test` database on the Docker Postgres server, so dev data is never touched. [`tests/test_security.py`](tests/test_security.py) has a regression test for each finding of a security review, including password-reset account takeover, forged tokens, weak secrets, private items leaking through side doors, message ownership, user enumeration, invite hijacking and rate limiting. See [`REQUIREMENTS.md`](REQUIREMENTS.md) for the security rules the code follows.
@@ -140,4 +142,4 @@ The API tests create a throwaway `thesis_test` database on the Docker Postgres s
 - SEC EDGAR covers companies that file with the SEC; most non-US listings (e.g. `RR.L`, `MC.PA`) show prices but no reported financials.
 - Portfolio returns exclude dividends, FX and trading costs, and weights are fixed at entry (no rebalancing).
 - The AI is an assistant, not an oracle: every draft and critique cites its sources so the team can check them.
-- Next: deploy a public demo, real-time updates instead of polling, and rethinking the older Board and Feed views around the pitch pipeline.
+- Next: deploy a public demo and real-time updates instead of polling.

@@ -1,4 +1,5 @@
-# Development tools: tests and README screenshots
+# Development tools: tests, linting and README screenshots
 -r requirements.txt
 pytest
+ruff
 playwright  # then: python -m playwright install chromium

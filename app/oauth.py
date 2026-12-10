@@ -1,13 +1,10 @@
-"""
-OAuth2 provider configuration for Google and GitHub.
-"""
+"""Google and GitHub login. A provider is only registered when its client ID and secret are set."""
 import os
 
 from authlib.integrations.starlette_client import OAuth
 
 oauth = OAuth()
 
-# --- Google (OpenID Connect) ---
 _google_client_id = os.getenv("GOOGLE_CLIENT_ID")
 _google_client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
 
@@ -20,7 +17,6 @@ if _google_client_id and _google_client_secret:
         client_kwargs={"scope": "openid email profile"},
     )
 
-# --- GitHub ---
 _github_client_id = os.getenv("GITHUB_CLIENT_ID")
 _github_client_secret = os.getenv("GITHUB_CLIENT_SECRET")
 

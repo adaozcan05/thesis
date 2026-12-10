@@ -1,140 +1,71 @@
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import Icon from "./Icon";
 
-const VISIBILITY_OPTIONS = [
-  { value: "all", label: "Everyone", icon: "globe" },
-  { value: "editors", label: "Editors+", icon: "pencil" },
-  { value: "admins", label: "Admins+", icon: "shield" },
-  { value: "private", label: "Private", icon: "lock" },
+const VISIBILITY = [
+  { value: "all", label: "Everyone in the fund", short: "Everyone", icon: "public" },
+  { value: "editors", label: "Editors and above", short: "Editors", icon: "edit" },
+  { value: "admins", label: "Admins only", short: "Admins", icon: "shield" },
+  { value: "private", label: "Private: the author and admins", short: "Private", icon: "lock" },
 ];
 
-const EDIT_OPTIONS = [
+const EDITING = [
   { value: "editors", label: "Editors can edit" },
   { value: "admins", label: "Admins only" },
-  { value: "owner_only", label: "Owner only" },
+  { value: "owner_only", label: "Only the author and admins" },
 ];
 
-const ICON_MAP = {
-  globe: "\u{1F310}",
-  pencil: "\u270F\uFE0F",
-  shield: "\u{1F6E1}\uFE0F",
-  lock: "\u{1F512}",
-};
-
-const ITEM_TYPE_SLUGS = {
-  chat: "channels",
-  channel: "channels",
-  document: "documents",
-  sticky: "sticky-notes",
-  task: "tasks",
-  thread: "threads",
-};
-
-export default function PermissionControl({ itemId, itemType, visibility = "all", editPermission = "editors", onChanged, compact = false }) {
+/** Who can see and who can edit an item. itemType is the API's URL segment, e.g. "documents". */
+export default function PermissionControl({ itemId, itemType, visibility = "all", editPermission = "editors", onChanged }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [currentVis, setCurrentVis] = useState(visibility);
-  const [currentEdit, setCurrentEdit] = useState(editPermission);
+  const [error, setError] = useState(null);
   const ref = useRef(null);
 
   useEffect(() => {
-    setCurrentVis(visibility);
-    setCurrentEdit(editPermission);
-  }, [visibility, editPermission]);
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-    };
-    if (open) document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    if (!open) return;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
   }, [open]);
 
-  const slug = ITEM_TYPE_SLUGS[itemType];
-  const visOption = VISIBILITY_OPTIONS.find((o) => o.value === currentVis) || VISIBILITY_OPTIONS[0];
-
-  const handleVisChange = async (val) => {
-    if (busy || val === currentVis) return;
+  const set = async (nextVisibility, nextEdit) => {
     setBusy(true);
+    setError(null);
     try {
-      await api.setItemPermissions(slug, itemId, val, currentEdit);
-      setCurrentVis(val);
-      onChanged?.({ visibility: val, edit_permission: currentEdit });
+      await api.setPermissions(itemType, itemId, nextVisibility, nextEdit);
+      onChanged?.({ visibility: nextVisibility, edit_permission: nextEdit });
     } catch (err) {
-      console.error("Failed to update visibility:", err);
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
-  const handleEditChange = async (val) => {
-    if (busy || val === currentEdit) return;
-    setBusy(true);
-    try {
-      await api.setItemPermissions(slug, itemId, currentVis, val);
-      setCurrentEdit(val);
-      onChanged?.({ visibility: currentVis, edit_permission: val });
-    } catch (err) {
-      console.error("Failed to update edit permission:", err);
-    }
-    setBusy(false);
-  };
-
-  const handleToggle = (e) => {
-    e.stopPropagation();
-    setOpen(!open);
-  };
-
-  if (compact) {
-    return (
-      <span
-        className={`perm-badge perm-${currentVis}`}
-        title={`Visible to: ${visOption.label}`}
-      >
-        {ICON_MAP[visOption.icon]}
-      </span>
-    );
-  }
+  const current = VISIBILITY.find((o) => o.value === visibility) || VISIBILITY[0];
 
   return (
-    <div className="permission-control" ref={ref} onClick={(e) => e.stopPropagation()}>
-      <button
-        className={`perm-trigger perm-${currentVis}`}
-        onClick={handleToggle}
-        disabled={busy}
-        title="Change permissions"
-      >
-        {ICON_MAP[visOption.icon]}
-        <span className="perm-trigger-label">{visOption.label}</span>
+    <div className="menu-anchor" ref={ref}>
+      <button className="btn btn-sm" onClick={() => setOpen((o) => !o)} disabled={busy} aria-expanded={open} aria-haspopup="true">
+        <Icon name={current.icon} /> {current.short}
       </button>
-
       {open && (
-        <div className="perm-dropdown">
-          <div className="perm-section">
-            <div className="perm-section-title">Who can see</div>
-            {VISIBILITY_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                className={`perm-option ${currentVis === opt.value ? "perm-active" : ""}`}
-                onClick={() => handleVisChange(opt.value)}
-              >
-                <span className="perm-option-icon">{ICON_MAP[opt.icon]}</span>
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <div className="perm-divider" />
-          <div className="perm-section">
-            <div className="perm-section-title">Who can edit</div>
-            {EDIT_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                className={`perm-option ${currentEdit === opt.value ? "perm-active" : ""}`}
-                onClick={() => handleEditChange(opt.value)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+        <div className="menu" role="group" aria-label="Sharing">
+          <p className="menu-label">Who can see</p>
+          {VISIBILITY.map((o) => (
+            <button key={o.value} className="menu-item" aria-pressed={visibility === o.value}
+              onClick={() => o.value !== visibility && set(o.value, editPermission)}>
+              <Icon name={o.icon} /> {o.label}
+            </button>
+          ))}
+          <p className="menu-label">Who can edit</p>
+          {EDITING.map((o) => (
+            <button key={o.value} className="menu-item" aria-pressed={editPermission === o.value}
+              onClick={() => o.value !== editPermission && set(visibility, o.value)}>
+              {o.label}
+            </button>
+          ))}
+          {error && <p className="form-error">{error}</p>}
         </div>
       )}
     </div>

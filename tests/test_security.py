@@ -8,7 +8,7 @@ import logging
 import os
 import subprocess
 import sys
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from jose import jwt
 
@@ -53,7 +53,7 @@ def test_reset_link_from_the_log_works_once(fund, client, caplog):
 # --- Tokens and secrets ---
 
 def test_forged_or_unsigned_tokens_are_rejected(fund, client):
-    claims = {"sub": str(fund["owner"].id), "exp": datetime.utcnow() + timedelta(hours=1)}
+    claims = {"sub": str(fund["owner"].id), "exp": datetime.now(UTC) + timedelta(hours=1)}
     forged = jwt.encode(claims, "dev-secret-change-me", algorithm="HS256")  # the old public default
 
     def b64(obj):
@@ -67,7 +67,7 @@ def test_forged_or_unsigned_tokens_are_rejected(fund, client):
 
 def test_app_refuses_to_start_with_a_weak_secret():
     env = {**os.environ, "JWT_SECRET": "dev-secret-change-me"}
-    r = subprocess.run([sys.executable, "-c", "import app.config"], env=env, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-c", "import app.config"], env=env, capture_output=True, text=True, check=False)
     assert r.returncode != 0 and "JWT_SECRET" in r.stdout
 
 
@@ -89,7 +89,7 @@ def test_ai_context_excludes_items_the_user_cannot_see(fund):
     from app.db import SessionLocal
     from app.services.ai_service import build_shared_context
 
-    channel_id, _ = _private_channel(fund)
+    _private_channel(fund)
     member = fund["member"]
     public = member.post(f"/threads/{fund['pitch_id']}/channels", json={"name": "Team", "type": "note"}).json()
     db = SessionLocal()
@@ -101,19 +101,6 @@ def test_ai_context_excludes_items_the_user_cannot_see(fund):
     finally:
         db.close()
     assert "selling ACME" not in ctx
-
-
-def test_insight_extraction_only_reads_shared_channels(fund):
-    from app.db import SessionLocal
-    from app.services.ai_service import get_project_messages
-
-    _private_channel(fund)
-    db = SessionLocal()
-    try:
-        shared = get_project_messages(fund["id"], db, shared_only=True)
-    finally:
-        db.close()
-    assert all("selling ACME" not in m.content for m in shared)
 
 
 def test_cannot_add_items_to_a_pitch_you_cannot_see(fund):

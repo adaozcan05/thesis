@@ -4,22 +4,20 @@ import { api } from "../api";
 import { formatDate } from "../format";
 import Icon from "./Icon";
 
-const SEVERITY = {
-  high: { label: "High", icon: "error" },
-  medium: { label: "Medium", icon: "warning" },
-  low: { label: "Low", icon: "info" },
-};
+const SEVERITY = { high: "High", medium: "Medium", low: "Low" };
 
-/** The AI plays the sceptical committee member and attacks the thesis. Saved on the pitch for the team. */
+/** The AI plays the most sceptical committee member and attacks the thesis. Saved on the pitch for the team. */
 export default function DevilsAdvocate({ pitchId, hasMemo, canEdit, onTaskAdded }) {
-  const [critique, setCritique] = useState(undefined); // undefined = loading, null = none yet
+  const [critique, setCritique] = useState(undefined); // undefined while loading, null when there is none yet
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
-  const [added, setAdded] = useState({}); // question -> true once turned into a task
+  const [added, setAdded] = useState({}); // question or research item -> true once it's a task
 
   useEffect(() => {
     let cancelled = false;
-    api.getCritique(pitchId).then((c) => { if (!cancelled) setCritique(c); }).catch(() => { if (!cancelled) setCritique(null); });
+    api.getCritique(pitchId)
+      .then((c) => { if (!cancelled) setCritique(c); })
+      .catch(() => { if (!cancelled) setCritique(null); });
     return () => { cancelled = true; };
   }, [pitchId]);
 
@@ -36,64 +34,67 @@ export default function DevilsAdvocate({ pitchId, hasMemo, canEdit, onTaskAdded 
     }
   };
 
-  // `key` identifies the button (the question or research item); `text` is the task title
-  const addTask = async (key, text) => {
-    await api.createTask(pitchId, text.length > 190 ? `${text.slice(0, 187)}…` : text);
+  const addTask = async (key, title) => {
+    await api.createTask(pitchId, title.length > 190 ? `${title.slice(0, 187)}…` : title);
     setAdded((a) => ({ ...a, [key]: true }));
     onTaskAdded?.();
   };
 
   return (
-    <section className="da" aria-labelledby="da-title">
-      <div className="da-head">
-        <div>
-          <h2 id="da-title"><Icon name="psychology_alt" /> Devil&apos;s advocate</h2>
-          <p>The AI plays the most sceptical committee member: it attacks the thesis using the memo, your research and the company&apos;s reported figures.</p>
-        </div>
+    <section className="section critique" aria-labelledby="critique-title">
+      <div className="section-head">
+        <h2 className="section-title" id="critique-title">Devil&apos;s advocate</h2>
         {canEdit && (
-          <button className="pt-btn pt-btn-ai" onClick={run} disabled={running || !hasMemo}
+          <button className="btn btn-sm btn-accent" onClick={run} disabled={running || !hasMemo}
             title={hasMemo ? undefined : "Write or draft the memo first"}>
-            <Icon name="swords" /> {running ? "Thinking…" : critique ? "Challenge again" : "Challenge this thesis"}
+            <Icon name="gavel" /> {running ? "Thinking…" : critique ? "Challenge again" : "Challenge this thesis"}
           </button>
         )}
       </div>
-      {error && <p className="pt-error">{error}</p>}
+      <p className="section-note">
+        The AI plays the most sceptical member of the committee, attacking the thesis with the memo, your research and the company&apos;s reported figures.
+      </p>
+      {error && <p className="form-error">{error}</p>}
+
+      {critique === null && !running && (
+        <p className="muted">{hasMemo ? "No critique yet. Run one before the vote." : "Write or AI-draft the memo first, then let the devil's advocate attack it."}</p>
+      )}
 
       {critique && (
         <>
-          <p className="da-verdict"><strong>Biggest weakness:</strong> {critique.verdict}</p>
-          <ol className="da-list">
-            {critique.challenges.map((c, i) => {
-              const sev = SEVERITY[c.severity] || SEVERITY.medium;
-              return (
-                <li key={i} className={`da-item da-${c.severity}`}>
-                  <div className="da-item-head">
-                    <span className={`da-sev da-sev-${c.severity}`}><Icon name={sev.icon} />{sev.label}</span>
-                    <h3>{c.title}</h3>
-                  </div>
-                  <div className="pp-md da-argument"><ReactMarkdown>{c.argument}</ReactMarkdown></div>
-                  <div className="da-question">
-                    <span><Icon name="help" /> {c.question}</span>
-                    {canEdit && (
-                      <button className="pt-btn" disabled={added[c.question]} onClick={() => addTask(c.question, `Answer: ${c.question}`)}>
-                        {added[c.question] ? <><Icon name="check" /> Task added</> : "Add as task"}
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
+          <blockquote className="critique-verdict">
+            <span className="kicker">Biggest weakness</span>
+            {critique.verdict}
+          </blockquote>
+          <ol className="critique-list">
+            {critique.challenges.map((c, i) => (
+              <li key={i} className="critique-item">
+                <header>
+                  <span className={`severity severity-${c.severity}`}>{SEVERITY[c.severity] || SEVERITY.medium}</span>
+                  <h3>{c.title}</h3>
+                </header>
+                <div className="prose"><ReactMarkdown>{c.argument}</ReactMarkdown></div>
+                <div className="critique-question">
+                  <p><strong>Question for the team:</strong> {c.question}</p>
+                  {canEdit && (
+                    <button className="btn btn-sm" disabled={added[c.question]} onClick={() => addTask(c.question, `Answer: ${c.question}`)}>
+                      {added[c.question] ? "Task added" : "Add as task"}
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
           </ol>
           {critique.missing_research?.length > 0 && (
-            <div className="da-missing">
-              <h3>Research still missing</h3>
+            <div className="critique-missing">
+              <h3 className="subhead">Research still missing</h3>
               <ul>
                 {critique.missing_research.map((m) => (
                   <li key={m}>
                     <span>{m}</span>
                     {canEdit && (
-                      <button className="dc-toggle" disabled={added[m]} onClick={() => addTask(m, m)}>
-                        {added[m] ? "Added" : "+ Task"}
+                      <button className="link" disabled={added[m]} onClick={() => addTask(m, m)}>
+                        {added[m] ? "Added" : "Add as task"}
                       </button>
                     )}
                   </li>
@@ -101,14 +102,11 @@ export default function DevilsAdvocate({ pitchId, hasMemo, canEdit, onTaskAdded 
               </ul>
             </div>
           )}
-          <p className="dv-foot">
+          <p className="source">
             Challenged {critique.created_at ? formatDate(critique.created_at) : ""}{critique.by_name ? ` by ${critique.by_name}` : ""}.
             AI-generated: check its claims against the sources it cites.
           </p>
         </>
-      )}
-      {critique === null && !running && (
-        <p className="sec-note">{hasMemo ? "No critique yet. Run one before the vote." : "Write or AI-draft the memo first, then let the devil's advocate attack it."}</p>
       )}
     </section>
   );

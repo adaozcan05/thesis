@@ -20,7 +20,6 @@ Every developer (human or AI) must follow these rules when writing or modifying 
 | `POST /projects/{id}/threads`         | 20/minute    |
 | `POST /threads/{id}/messages`         | 30/minute    |
 | `GET  /threads/{id}/messages`         | 60/minute    |
-| `POST /projects/{id}/ask`             | 5/minute     |
 
 ### Implementation
 - Use `slowapi` (built on `limits` library) with in-memory storage for MVP.
@@ -45,7 +44,6 @@ Every developer (human or AI) must follow these rules when writing or modifying 
 | `ProjectCreate`   | `name`     | 1         | 200       |
 | `ThreadCreate`    | `title`    | 1         | 200       |
 | `MessageCreate`   | `content`  | 1         | 10,000    |
-| `AskRequest`      | `question` | 1         | 2,000     |
 
 ### OWASP Notes
 - Input validation prevents injection, XSS payloads, and oversized payloads.

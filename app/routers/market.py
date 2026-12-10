@@ -1,13 +1,12 @@
 import re
-from typing import List
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Query, Request
 
-from ..auth import get_current_user, get_db
+from .. import models, schemas
+from ..auth import CurrentUser, SessionDep
 from ..dependencies import _require_role, limiter
 from ..services import market_data, sec_data
-from .. import models, schemas
 
 router = APIRouter(tags=["market"])
 
@@ -25,7 +24,7 @@ def _clean_ticker(ticker: str) -> str:
 
 @router.get("/market/quote/{ticker}", response_model=schemas.QuoteOut)
 @limiter.limit("60/minute")
-def quote(request: Request, ticker: str, current_user: models.User = Depends(get_current_user)):
+def quote(request: Request, ticker: str, current_user: CurrentUser):
     try:
         return market_data.get_quote(_clean_ticker(ticker))
     except market_data.MarketDataError as exc:
@@ -34,7 +33,7 @@ def quote(request: Request, ticker: str, current_user: models.User = Depends(get
 
 @router.get("/market/quotes", response_model=dict[str, schemas.QuoteOut | None])
 @limiter.limit("30/minute")
-def quotes(request: Request, tickers: str = Query(..., max_length=400), current_user: models.User = Depends(get_current_user)):
+def quotes(request: Request, tickers: Annotated[str, Query(max_length=400)], current_user: CurrentUser):
     """Comma-separated tickers. Unknown tickers come back as null."""
     cleaned = list(dict.fromkeys(_clean_ticker(t) for t in tickers.split(",") if t.strip()))
     if len(cleaned) > 40:
@@ -44,8 +43,8 @@ def quotes(request: Request, tickers: str = Query(..., max_length=400), current_
 
 @router.get("/market/history/{ticker}", response_model=schemas.PriceHistoryOut)
 @limiter.limit("60/minute")
-def history(request: Request, ticker: str, range: str = Query("1y", pattern="^(1m|6m|1y|5y)$"),
-            current_user: models.User = Depends(get_current_user)):
+def history(request: Request, ticker: str, current_user: CurrentUser,
+            range: Annotated[str, Query(pattern="^(1m|6m|1y|5y)$")] = "1y"):
     ticker = _clean_ticker(ticker)
     try:
         points = market_data.get_history(ticker, range)
@@ -56,7 +55,7 @@ def history(request: Request, ticker: str, range: str = Query("1y", pattern="^(1
 
 @router.get("/market/sec/{ticker}", response_model=schemas.SecReportOut)
 @limiter.limit("30/minute")
-def sec_report(request: Request, ticker: str, current_user: models.User = Depends(get_current_user)):
+def sec_report(request: Request, ticker: str, current_user: CurrentUser):
     """Recent SEC filings and reported annual financials. Most non-US listings aren't SEC filers."""
     ticker = _clean_ticker(ticker)
     try:
@@ -78,8 +77,8 @@ def _item_out(item: models.WatchlistItem) -> schemas.WatchlistItemOut:
     )
 
 
-@router.get("/projects/{project_id}/watchlist", response_model=List[schemas.WatchlistItemOut])
-def list_watchlist(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.get("/projects/{project_id}/watchlist", response_model=list[schemas.WatchlistItemOut])
+def list_watchlist(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "viewer")
     items = (db.query(models.WatchlistItem)
              .filter(models.WatchlistItem.project_id == project_id)
@@ -90,7 +89,7 @@ def list_watchlist(request: Request, project_id: int, current_user: models.User 
 @router.post("/projects/{project_id}/watchlist", response_model=schemas.WatchlistItemOut, status_code=201)
 @limiter.limit("30/minute")
 def add_to_watchlist(request: Request, project_id: int, payload: schemas.WatchlistCreate,
-                     current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+                     current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "editor")
     ticker = _clean_ticker(payload.ticker)
     exists = db.query(models.WatchlistItem).filter_by(project_id=project_id, ticker=ticker).first()
@@ -109,7 +108,7 @@ def add_to_watchlist(request: Request, project_id: int, payload: schemas.Watchli
 
 
 @router.delete("/watchlist/{item_id}", status_code=204)
-def remove_from_watchlist(request: Request, item_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def remove_from_watchlist(request: Request, item_id: int, current_user: CurrentUser, db: SessionDep):
     item = db.get(models.WatchlistItem, item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Not found")

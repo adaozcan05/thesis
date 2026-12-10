@@ -1,19 +1,21 @@
 import logging
 import secrets
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
-from typing import List
 
-from ..auth import (
-    hash_password, verify_password, create_access_token,
-    get_current_user, get_db,
-)
 from .. import config, models, schemas
+from ..auth import (
+    CurrentUser,
+    SessionDep,
+    create_access_token,
+    hash_password,
+    verify_password,
+)
+from ..db import utcnow
 from ..dependencies import limiter
-from ..config import FRONTEND_URL
 from ..oauth import oauth
 from ..services.mailer import send_email
 
@@ -24,7 +26,7 @@ router = APIRouter(tags=["auth"])
 
 @router.post("/auth/register", response_model=schemas.TokenResponse)
 @limiter.limit("5/minute")
-def register(request: Request, payload: schemas.RegisterRequest, db: Session = Depends(get_db)):
+def register(request: Request, payload: schemas.RegisterRequest, db: SessionDep):
     existing = db.query(models.User).filter(models.User.email == payload.email).first()
     if existing:
         raise HTTPException(status_code=409, detail="Email already registered")
@@ -42,7 +44,7 @@ def register(request: Request, payload: schemas.RegisterRequest, db: Session = D
 
 @router.post("/auth/login", response_model=schemas.TokenResponse)
 @limiter.limit("10/minute")
-def login(request: Request, payload: schemas.LoginRequest, db: Session = Depends(get_db)):
+def login(request: Request, payload: schemas.LoginRequest, db: SessionDep):
     user = db.query(models.User).filter(models.User.email == payload.email).first()
     if not user or not user.password_hash or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -51,7 +53,7 @@ def login(request: Request, payload: schemas.LoginRequest, db: Session = Depends
 
 
 @router.get("/auth/me", response_model=schemas.UserOut)
-def get_me(request: Request, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_me(request: Request, current_user: CurrentUser, db: SessionDep):
     oauth_providers = [
         oa.provider for oa in
         db.query(models.OAuthAccount.provider).filter(models.OAuthAccount.user_id == current_user.id).all()
@@ -69,7 +71,7 @@ def get_me(request: Request, current_user: models.User = Depends(get_current_use
 
 
 @router.put("/auth/password")
-def change_password(request: Request, payload: schemas.ChangePasswordRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def change_password(request: Request, payload: schemas.ChangePasswordRequest, current_user: CurrentUser, db: SessionDep):
     if not current_user.password_hash or not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     current_user.password_hash = hash_password(payload.new_password)
@@ -78,7 +80,7 @@ def change_password(request: Request, payload: schemas.ChangePasswordRequest, cu
 
 
 @router.post("/auth/set-password")
-def set_password(request: Request, payload: schemas.SetPasswordRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def set_password(request: Request, payload: schemas.SetPasswordRequest, current_user: CurrentUser, db: SessionDep):
     """Set password for OAuth-only users who don't have one yet."""
     if current_user.password_hash:
         raise HTTPException(status_code=400, detail="Password already set. Use change-password instead.")
@@ -89,7 +91,7 @@ def set_password(request: Request, payload: schemas.SetPasswordRequest, current_
 
 @router.post("/auth/forgot-password")
 @limiter.limit("5/minute")
-def forgot_password(request: Request, payload: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
+def forgot_password(request: Request, payload: schemas.ForgotPasswordRequest, db: SessionDep):
     """Email a password reset link.
 
     The response is identical whether or not the email is registered, and it
@@ -100,14 +102,13 @@ def forgot_password(request: Request, payload: schemas.ForgotPasswordRequest, db
     if not user or not user.password_hash:
         return generic
 
-    # Invalidate any existing unused tokens for this user
     db.query(models.PasswordResetToken).filter(
         models.PasswordResetToken.user_id == user.id,
         models.PasswordResetToken.used == False,
     ).delete()
 
     token = secrets.token_urlsafe(32)
-    db.add(models.PasswordResetToken(user_id=user.id, token=token, expires_at=datetime.utcnow() + timedelta(hours=1)))
+    db.add(models.PasswordResetToken(user_id=user.id, token=token, expires_at=utcnow() + timedelta(hours=1)))
     db.commit()
 
     link = f"{config.FRONTEND_URL}/?reset_token={token}"
@@ -128,15 +129,14 @@ def forgot_password(request: Request, payload: schemas.ForgotPasswordRequest, db
 
 @router.post("/auth/reset-password")
 @limiter.limit("10/minute")
-def reset_password(request: Request, payload: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
-    """Use a reset token to set a new password."""
+def reset_password(request: Request, payload: schemas.ResetPasswordRequest, db: SessionDep):
     reset = db.query(models.PasswordResetToken).filter(
         models.PasswordResetToken.token == payload.token,
         models.PasswordResetToken.used == False,
     ).first()
     if not reset:
         raise HTTPException(status_code=400, detail="Invalid or expired reset token")
-    if reset.expires_at < datetime.utcnow():
+    if reset.expires_at < utcnow():
         raise HTTPException(status_code=400, detail="Reset token has expired")
 
     reset.user.password_hash = hash_password(payload.new_password)
@@ -144,8 +144,6 @@ def reset_password(request: Request, payload: schemas.ResetPasswordRequest, db: 
     db.commit()
     return {"detail": "Password reset successfully. You can now log in."}
 
-
-# ==================== OAUTH ====================
 
 def _find_or_create_oauth_user(provider: str, provider_user_id: str, email: str, name: str | None, avatar: str | None, db: Session) -> models.User:
     """Find existing OAuth account, link by verified email, or create new user.
@@ -190,7 +188,7 @@ def _find_or_create_oauth_user(provider: str, provider_user_id: str, email: str,
 
 def _login_redirect(user: models.User) -> RedirectResponse:
     """Back to the app with the login token in the URL fragment, which isn't sent to servers or logged."""
-    return RedirectResponse(f"{FRONTEND_URL}/#token={create_access_token(user.id, user.email)}")
+    return RedirectResponse(f"{config.FRONTEND_URL}/#token={create_access_token(user.id, user.email)}")
 
 
 @router.get("/auth/google")
@@ -202,7 +200,7 @@ async def google_login(request: Request):
 
 
 @router.get("/auth/google/callback")
-async def google_callback(request: Request, db: Session = Depends(get_db)):
+async def google_callback(request: Request, db: SessionDep):
     if not hasattr(oauth, "google"):
         raise HTTPException(status_code=501, detail="Google OAuth is not configured")
     token_data = await oauth.google.authorize_access_token(request)
@@ -231,7 +229,7 @@ async def github_login(request: Request):
 
 
 @router.get("/auth/github/callback")
-async def github_callback(request: Request, db: Session = Depends(get_db)):
+async def github_callback(request: Request, db: SessionDep):
     if not hasattr(oauth, "github"):
         raise HTTPException(status_code=501, detail="GitHub OAuth is not configured")
     token_data = await oauth.github.authorize_access_token(request)
@@ -255,15 +253,14 @@ async def github_callback(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/auth/providers")
 def get_auth_providers():
-    """Return which OAuth providers are configured (public endpoint)."""
     return {
         "google": hasattr(oauth, "google"),
         "github": hasattr(oauth, "github"),
     }
 
 
-@router.get("/auth/me/invites", response_model=List[schemas.InviteOut])
-def get_my_invites(request: Request, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.get("/auth/me/invites", response_model=list[schemas.InviteOut])
+def get_my_invites(request: Request, current_user: CurrentUser, db: SessionDep):
     invites = (
         db.query(models.ProjectInvite)
         .filter(

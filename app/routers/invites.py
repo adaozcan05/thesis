@@ -1,19 +1,18 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
-from typing import List
+from fastapi import APIRouter, HTTPException, Request
 
-from ..auth import get_current_user, get_db
-from ..dependencies import _require_role, limiter
 from .. import models, schemas
+from ..auth import CurrentUser, SessionDep
+from ..db import utcnow
+from ..dependencies import _require_role, limiter
 
 router = APIRouter(tags=["invites"])
 
 
 @router.post("/projects/{project_id}/invites", response_model=schemas.InviteOut)
-def create_invite(request: Request, project_id: int, payload: schemas.InviteCreateRequest, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def create_invite(request: Request, project_id: int, payload: schemas.InviteCreateRequest, current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "admin")
     target = db.query(models.User).filter(models.User.email == payload.email).first()
     if target:
@@ -41,7 +40,7 @@ def create_invite(request: Request, project_id: int, payload: schemas.InviteCrea
         role=payload.role,
         token=uuid.uuid4().hex,
         invited_by=current_user.id,
-        expires_at=datetime.utcnow() + timedelta(days=7),
+        expires_at=utcnow() + timedelta(days=7),
     )
     db.add(invite)
     db.commit()
@@ -49,8 +48,8 @@ def create_invite(request: Request, project_id: int, payload: schemas.InviteCrea
     return invite
 
 
-@router.get("/projects/{project_id}/invites", response_model=List[schemas.InviteOut])
-def list_invites(request: Request, project_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+@router.get("/projects/{project_id}/invites", response_model=list[schemas.InviteOut])
+def list_invites(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "admin")
     invites = (
         db.query(models.ProjectInvite)
@@ -62,7 +61,7 @@ def list_invites(request: Request, project_id: int, current_user: models.User = 
 
 
 @router.delete("/projects/{project_id}/invites/{invite_id}", status_code=204)
-def revoke_invite(request: Request, project_id: int, invite_id: int, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def revoke_invite(request: Request, project_id: int, invite_id: int, current_user: CurrentUser, db: SessionDep):
     _require_role(project_id, current_user, db, "admin")
     invite = (
         db.query(models.ProjectInvite)
@@ -76,14 +75,14 @@ def revoke_invite(request: Request, project_id: int, invite_id: int, current_use
 
 
 @router.get("/invites/{token}", response_model=schemas.InvitePublicOut)
-def get_invite_info(request: Request, token: str, db: Session = Depends(get_db)):
-    """Public endpoint — returns invite info without requiring auth."""
+def get_invite_info(request: Request, token: str, db: SessionDep):
+    """Public endpoint: returns invite info without requiring auth."""
     invite = db.query(models.ProjectInvite).filter(models.ProjectInvite.token == token).first()
     if not invite:
         raise HTTPException(status_code=404, detail="Invite not found")
     if invite.status != "pending":
         raise HTTPException(status_code=400, detail=f"Invite is {invite.status}")
-    if invite.expires_at < datetime.utcnow():
+    if invite.expires_at < utcnow():
         invite.status = "expired"
         db.commit()
         raise HTTPException(status_code=400, detail="Invite has expired")
@@ -100,13 +99,13 @@ def get_invite_info(request: Request, token: str, db: Session = Depends(get_db))
 
 @router.post("/invites/{token}/accept")
 @limiter.limit("10/minute")
-def accept_invite(request: Request, token: str, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def accept_invite(request: Request, token: str, current_user: CurrentUser, db: SessionDep):
     invite = db.query(models.ProjectInvite).filter(models.ProjectInvite.token == token).first()
     if not invite:
         raise HTTPException(status_code=404, detail="Invite not found")
     if invite.status != "pending":
         raise HTTPException(status_code=400, detail=f"Invite is {invite.status}")
-    if invite.expires_at < datetime.utcnow():
+    if invite.expires_at < utcnow():
         invite.status = "expired"
         db.commit()
         raise HTTPException(status_code=400, detail="Invite has expired")
@@ -130,7 +129,7 @@ def accept_invite(request: Request, token: str, current_user: models.User = Depe
 
 
 @router.post("/invites/{token}/decline")
-def decline_invite(request: Request, token: str, current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def decline_invite(request: Request, token: str, current_user: CurrentUser, db: SessionDep):
     invite = db.query(models.ProjectInvite).filter(models.ProjectInvite.token == token).first()
     if not invite:
         raise HTTPException(status_code=404, detail="Invite not found")
