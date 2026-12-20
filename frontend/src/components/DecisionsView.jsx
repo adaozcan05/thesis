@@ -8,7 +8,7 @@ import { Change } from "./MarketPanel";
 import { DirectionBadge } from "./PitchList";
 import { VoteTally, OutcomeBadge } from "./Voting";
 
-/** Price move since the decision, flipped for shorts so positive always means the call made money. */
+// Flipped for shorts so positive means the call made money
 function callReturn(decision, quote) {
   if (decision.price == null || !quote || quote.currency !== decision.currency) return null;
   const move = (quote.price / decision.price - 1) * 100;

@@ -15,7 +15,7 @@ function useCommands() {
   ];
 }
 
-// Opens with ⌘K / Ctrl+K and finds funds and sections by name
+// Cmd/Ctrl+K quick switcher
 function Palette({ onClose }) {
   const commands = useCommands();
   const [query, setQuery] = useState("");

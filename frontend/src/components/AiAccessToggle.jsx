@@ -2,11 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import Icon from "./Icon";
 
-/**
- * Whether the AI may read an item. itemType is the API's URL segment
- * (threads, documents, sticky-notes, tasks, channels). The compact form only
- * appears on items hidden from the AI, as a marker that turns access back on.
- */
+// compact: small marker on items hidden from the AI, click to turn access back on
 export default function AiAccessToggle({ itemId, itemType, aiAccess = true, onChanged, compact = false }) {
   const [allowed, setAllowed] = useState(aiAccess);
   const [busy, setBusy] = useState(false);

@@ -15,7 +15,7 @@ const EDITING = [
   { value: "owner_only", label: "Only the author and admins" },
 ];
 
-/** Who can see and who can edit an item. itemType is the API's URL segment, e.g. "documents". */
+// itemType is the API path segment, e.g. "documents"
 export default function PermissionControl({ itemId, itemType, visibility = "all", editPermission = "editors", onChanged }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -8,7 +8,7 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     print("ERROR: DATABASE_URL environment variable is required.")
-    print("Example: DATABASE_URL=postgresql+psycopg2://app:app@localhost:5432/projectbrain")
+    print("Example: DATABASE_URL=postgresql+psycopg2://app:app@localhost:5432/thesis")
     sys.exit(1)
 
 engine = create_engine(DATABASE_URL)
@@ -18,5 +18,5 @@ Base = declarative_base()
 
 
 def utcnow() -> datetime:
-    """The current UTC time without tzinfo, to match the TIMESTAMP WITHOUT TIME ZONE columns."""
+    """Naive UTC, since the columns are TIMESTAMP WITHOUT TIME ZONE."""
     return datetime.now(UTC).replace(tzinfo=None)

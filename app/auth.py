@@ -12,8 +12,7 @@ from . import config, models
 from .db import SessionLocal
 
 SECRET_KEY = config.JWT_SECRET
-# Fixed in code, never read from the environment: letting config choose the
-# algorithm opens the door to algorithm-confusion attacks on the token.
+# Hardcoded on purpose: letting config pick the algorithm invites algorithm-confusion attacks
 ALGORITHM = "HS256"
 EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))  # 24 hours
 

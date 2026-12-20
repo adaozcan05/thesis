@@ -9,7 +9,7 @@ load_dotenv()
 
 config = context.config
 
-# Override sqlalchemy.url from environment variable
+# alembic.ini only has a placeholder URL
 config.set_main_option("sqlalchemy.url", os.environ["DATABASE_URL"])
 
 if config.config_file_name is not None:
@@ -18,7 +18,7 @@ if config.config_file_name is not None:
 
 # Import all models so autogenerate can detect them
 from app.db import Base
-from app import models  # noqa: F401 — registers all models with Base.metadata
+from app import models  # noqa: F401
 
 target_metadata = Base.metadata
 

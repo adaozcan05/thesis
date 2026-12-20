@@ -134,7 +134,7 @@ ruff check app tests seed.py scripts
 cd frontend && npm run lint
 ```
 
-The API tests create a throwaway `thesis_test` database on the Docker Postgres server, so dev data is never touched. [`tests/test_security.py`](tests/test_security.py) has a regression test for each finding of a security review, including password-reset account takeover, forged tokens, weak secrets, private items leaking through side doors, message ownership, user enumeration, invite hijacking and rate limiting. See [`REQUIREMENTS.md`](REQUIREMENTS.md) for the security rules the code follows.
+The API tests create a throwaway `thesis_test` database on the Docker Postgres server, so dev data is never touched. [`tests/test_security.py`](tests/test_security.py) has a regression test for each finding of a security review, including password-reset account takeover, forged tokens, weak secrets, private items leaking through side doors, message ownership, user enumeration, invite hijacking and rate limiting. See [`docs/security.md`](docs/security.md) for the security rules the code follows.
 
 ## Limitations and next steps
 

@@ -55,7 +55,7 @@ export default function WatchlistView({ projectId, projectName, projectRole }) {
     }
   };
 
-  // Turning a name into a pitch keeps the watchlist note as the pitch's first research note
+  // Carry the watchlist note over as the pitch's first note
   const pitchIt = async (item) => {
     setBusyId(item.id);
     try {

@@ -1,4 +1,4 @@
-/* Pages seen before signing in: the landing page and the auth form. */
+/* Landing page */
 
 .lp { min-height: 100vh; background: var(--paper); }
 
@@ -84,7 +84,7 @@
   .lp-foot { flex-direction: column; gap: 8px; padding: 24px 20px 32px; }
 }
 
-/* --- Auth --- */
+/* Auth */
 
 .auth {
   display: grid;

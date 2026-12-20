@@ -17,7 +17,7 @@ function authHeaders(extra = {}) {
   return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
 }
 
-// Shared by every call: a 401 logs the user out, other errors carry the API's message
+// 401 logs the user out, anything else throws with the API's message
 async function checked(res) {
   if (res.status === 401) {
     storeToken(null);
@@ -114,7 +114,7 @@ export const api = {
   acceptInvite: (inviteToken) => post(`/invites/${inviteToken}/accept`),
   declineInvite: (inviteToken) => post(`/invites/${inviteToken}/decline`),
 
-  // Pitches (threads) and the research attached to them
+  // Pitches (threads) and their research
   listPitches: (projectId) => request(`/projects/${projectId}/pitches`).then((r) => r.threads),
   createPitch: (projectId, { title, ticker, direction }) =>
     post(`/projects/${projectId}/threads`, { title, ticker, direction }),
@@ -159,7 +159,7 @@ export const api = {
   updateDocument: (id, fields) => patch(`/documents/${id}`, fields),
   deleteDocument: (id) => del(`/documents/${id}`),
 
-  // itemType is the URL segment: threads, channels, documents, sticky-notes or tasks
+  // itemType: threads, channels, documents, sticky-notes or tasks
   setPermissions: (itemType, id, visibility, editPermission) =>
     patch(`/${itemType}/${id}/permissions`, { visibility, edit_permission: editPermission }),
   setAiAccess: (itemType, id, aiAccess) => patch(`/${itemType}/${id}/ai-access`, { ai_access: aiAccess }),

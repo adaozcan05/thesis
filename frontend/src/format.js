@@ -1,5 +1,3 @@
-// Formatting for prices, percentages and dates.
-
 export function formatPrice(value, currency) {
   if (value == null) return "—";
   try {
@@ -36,7 +34,6 @@ export function formatPct(value, { signed = false, digits = 2 } = {}) {
   return value > 0 ? `+${s}` : value < 0 ? `−${s}` : s;
 }
 
-// "up" or "down" for colouring a signed figure
 export function toneOf(value) {
   return value == null || value === 0 ? null : value > 0 ? "up" : "down";
 }
@@ -73,13 +70,13 @@ export function formatDate(dateStr) {
   return parseUtc(dateStr).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-// For "YYYY-MM-DD" market dates (no time zone): "Mon, 19 Oct 2026"
+// "YYYY-MM-DD" market dates (no time zone), e.g. "Mon, 19 Oct 2026"
 export function formatLongDate(isoDay) {
   const [y, m, d] = isoDay.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
-// For "YYYY-MM-DD" market dates: "19 Oct 2026"
+// Same without the weekday: "19 Oct 2026"
 export function formatDay(isoDay) {
   const [y, m, d] = isoDay.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });

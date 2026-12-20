@@ -5,7 +5,7 @@ import Kpi from "./Kpi";
 import PageHeader from "./PageHeader";
 import { useConfirm } from "./Confirm";
 
-/** Site-wide administration, for global admins only (the API enforces this). */
+// Global admins only (the API enforces it)
 export default function AdminPage() {
   const confirm = useConfirm();
   const [tab, setTab] = useState("users");

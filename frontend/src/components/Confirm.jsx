@@ -7,7 +7,7 @@ export function useConfirm() {
   return useContext(ConfirmContext);
 }
 
-/** confirm("Delete this?") as a promise, shown as a styled dialog instead of the browser's blocking one. */
+// Promise-based confirm() using our own dialog instead of window.confirm
 export function ConfirmProvider({ children }) {
   const [question, setQuestion] = useState(null);
   const resolveRef = useRef(null);

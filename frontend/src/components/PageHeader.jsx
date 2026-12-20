@@ -1,4 +1,3 @@
-/** The masthead every page opens with: a kicker line, the title, a one-line standfirst and actions. */
 export default function PageHeader({ kicker, title, children, actions }) {
   return (
     <header className="masthead">

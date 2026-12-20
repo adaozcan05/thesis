@@ -63,7 +63,7 @@ def _pitch_out(thread, user, membership, grants, db) -> schemas.PitchOut:
 
 @router.get("/projects/{project_id}/pitches", response_model=schemas.PitchListOut)
 def list_pitches(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
-    """Every pitch in the fund the user can see, with the chats, documents, notes and tasks they can see."""
+    """Visible pitches, each with only the chats, docs, notes and tasks the user can see."""
     _, membership = _require_role(project_id, current_user, db, "viewer")
     grants = load_user_grants(db, current_user.id)
     threads = db.query(models.Thread).filter(models.Thread.project_id == project_id).all()

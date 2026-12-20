@@ -1,15 +1,13 @@
-/* The signed-in layout: sidebar, scrolling main column, page masthead and sections. */
-
 .shell {
   display: grid;
   grid-template-columns: 236px minmax(0, 1fr);
   height: 100vh;
 }
 
-/* position: relative keeps absolutely positioned children (e.g. .sr-only) inside the scroller */
+/* relative so absolutely positioned bits like .sr-only stay inside the scroller */
 .shell-main { position: relative; overflow-y: auto; min-width: 0; }
 
-/* --- Sidebar --- */
+/* Sidebar */
 
 .sidebar {
   display: flex;
@@ -109,7 +107,7 @@
 
 .sidebar-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 1px; }
 
-/* --- Page frame --- */
+/* Page frame */
 
 .page { max-width: 1140px; margin: 0 auto; padding: 40px 48px 88px; }
 .page-wide { max-width: 1340px; }

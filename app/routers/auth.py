@@ -81,7 +81,7 @@ def change_password(request: Request, payload: schemas.ChangePasswordRequest, cu
 
 @router.post("/auth/set-password")
 def set_password(request: Request, payload: schemas.SetPasswordRequest, current_user: CurrentUser, db: SessionDep):
-    """Set password for OAuth-only users who don't have one yet."""
+    """For OAuth-only users who don't have a password yet."""
     if current_user.password_hash:
         raise HTTPException(status_code=400, detail="Password already set. Use change-password instead.")
     current_user.password_hash = hash_password(payload.new_password)
@@ -92,11 +92,8 @@ def set_password(request: Request, payload: schemas.SetPasswordRequest, current_
 @router.post("/auth/forgot-password")
 @limiter.limit("5/minute")
 def forgot_password(request: Request, payload: schemas.ForgotPasswordRequest, db: SessionDep):
-    """Email a password reset link.
-
-    The response is identical whether or not the email is registered, and it
-    never contains the token: only the inbox owner may receive it.
-    """
+    """Same response whether or not the email exists, and the token only ever goes
+    to the inbox, never into the response."""
     generic = {"detail": "If that email is registered, we've sent a reset link."}
     user = db.query(models.User).filter(models.User.email == payload.email).first()
     if not user or not user.password_hash:
@@ -122,7 +119,7 @@ def forgot_password(request: Request, payload: schemas.ForgotPasswordRequest, db
         if config.IS_PRODUCTION:
             logger.error("Password reset requested but email isn't configured (SMTP_HOST)")
         else:
-            # Development only: the server log is visible to the developer, never to the requester
+            # Fine in dev: only the developer sees the server log, not the requester
             logger.warning("DEV ONLY - password reset link for %s: %s", user.email, link)
     return generic
 
@@ -146,10 +143,8 @@ def reset_password(request: Request, payload: schemas.ResetPasswordRequest, db: 
 
 
 def _find_or_create_oauth_user(provider: str, provider_user_id: str, email: str, name: str | None, avatar: str | None, db: Session) -> models.User:
-    """Find existing OAuth account, link by verified email, or create new user.
-
-    Provider access tokens aren't stored: the app only needs the identity.
-    """
+    """Match on the OAuth account, then on (verified) email, else create the user.
+    Provider tokens aren't stored, we only need the identity."""
     oauth_account = (
         db.query(models.OAuthAccount)
         .filter(models.OAuthAccount.provider == provider, models.OAuthAccount.provider_user_id == provider_user_id)
@@ -187,7 +182,7 @@ def _find_or_create_oauth_user(provider: str, provider_user_id: str, email: str,
 
 
 def _login_redirect(user: models.User) -> RedirectResponse:
-    """Back to the app with the login token in the URL fragment, which isn't sent to servers or logged."""
+    """Token goes in the URL fragment, which browsers don't send to servers, so it never hits logs."""
     return RedirectResponse(f"{config.FRONTEND_URL}/#token={create_access_token(user.id, user.email)}")
 
 
@@ -206,7 +201,7 @@ async def google_callback(request: Request, db: SessionDep):
     token_data = await oauth.google.authorize_access_token(request)
     userinfo = token_data.get("userinfo", {})
     email = userinfo.get("email")
-    # An unverified email could belong to someone else's account here, so refuse it
+    # An unverified email could be someone else's account here
     if not email or not userinfo.get("email_verified"):
         raise HTTPException(status_code=400, detail="Your Google account needs a verified email address")
     user = _find_or_create_oauth_user(
@@ -235,7 +230,7 @@ async def github_callback(request: Request, db: SessionDep):
     token_data = await oauth.github.authorize_access_token(request)
     resp = await oauth.github.get("user", token=token_data)
     profile = resp.json()
-    # The public profile email isn't necessarily verified; use the primary verified one
+    # The profile email isn't necessarily verified, so use the primary verified one
     emails_resp = await oauth.github.get("user/emails", token=token_data)
     email = next((e["email"] for e in emails_resp.json() if e.get("primary") and e.get("verified")), None)
     if not email:

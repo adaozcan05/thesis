@@ -1,10 +1,8 @@
 """
-Market data: quotes, key stats and price history.
+Quotes, key stats and price history from yfinance (Yahoo's public endpoints, no key).
 
-Uses yfinance (Yahoo Finance's public endpoints, no API key). It is unofficial
-and occasionally slow or rate-limited, so every result is cached in memory and
-failures surface as MarketDataError rather than crashing a request. To switch
-to a paid provider later, reimplement the three public functions below.
+It's unofficial and sometimes slow or rate-limited, so results are cached in
+memory and failures raise MarketDataError instead of breaking the request.
 """
 import logging
 import math
@@ -111,7 +109,7 @@ def get_quote(ticker: str) -> dict:
 
 
 def get_quotes(tickers: list[str]) -> dict[str, dict | None]:
-    """Quotes for several tickers in parallel; unknown tickers map to None."""
+    """Fetched in parallel. Unknown tickers map to None."""
     def one(tk):
         try:
             return tk, get_quote(tk)
@@ -149,10 +147,9 @@ def get_history(ticker: str, range_: str) -> list[dict]:
 def get_daily_closes(ticker: str, start) -> list[tuple]:
     """Daily (date, close) from `start` to today.
 
-    Uses the split-adjusted but *not* dividend-adjusted close, so stock returns
-    are price returns, comparable with the S&P 500 price index (^GSPC).
-    One long window is fetched and cached per ticker, so requests with
-    different start dates share the cache.
+    Split-adjusted but not dividend-adjusted, so returns are price returns like
+    the S&P 500 price index (^GSPC). One long window is cached per ticker so
+    different start dates share it.
     """
     def fetch():
         try:

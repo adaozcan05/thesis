@@ -57,7 +57,7 @@ function Chat({ channel, onToolsUsed }) {
 
   useEffect(() => {
     api.listMessages(channel.id, { limit: 50 }).then((msgs) => { setMessages([]); receive(msgs); }).catch(() => setMessages([]));
-    // Other members' messages arrive by polling
+    // Poll for other members' messages
     const timer = setInterval(() => {
       api.listMessages(channel.id).then((all) => receive(all.filter((m) => m.id > lastIdRef.current))).catch(() => {});
     }, POLL_MS);
@@ -157,10 +157,10 @@ function Chat({ channel, onToolsUsed }) {
   );
 }
 
-/** Everything the team has gathered on a pitch: documents, notes, tasks and chats. The AI reads all of it. */
+// Docs, notes, tasks and chats on a pitch. The AI reads these too
 export default function ResearchPanel({ pitch, canEdit, onReload }) {
   const openDocument = useProjectStore((s) => s.openDocument);
-  // Open on the first kind of research the pitch actually has
+  // Start on the first tab that has something in it
   const [tab, setTab] = useState(() => {
     const filled = { docs: pitch.documents, notes: pitch.sticky_notes, tasks: pitch.tasks, chat: pitch.chats };
     return TABS.find((t) => filled[t.id]?.length)?.id || "docs";

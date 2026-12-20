@@ -102,7 +102,7 @@ export default function PitchList({ projectId, projectName, projectRole }) {
     api.listPitches(projectId).then((rows) => {
       if (cancelled) return;
       setPitches(rows);
-      // Prices load after the list so a slow data provider never blocks it
+      // Don't make the list wait for prices
       const tickers = [...new Set(rows.map((t) => t.ticker).filter(Boolean))];
       if (tickers.length) api.getQuotes(tickers).then((q) => { if (!cancelled) setQuotes(q); }).catch(() => {});
     }).catch((err) => { if (!cancelled) setError(err.message); });

@@ -16,11 +16,10 @@ import ProfilePage from "./components/ProfilePage";
 import AdminPage from "./components/AdminPage";
 import MembersPanel from "./components/MembersPanel";
 
-// A password-reset link opens the auth form straight away
+// Reset links go straight to the auth form
 const initialScreen = () => (new URLSearchParams(window.location.search).has("reset_token") ? "login" : "landing");
 
-// Before sign-in the app shows the landing page or the auth form. Each switch is
-// a history entry, so the browser's Back button stays inside the app.
+// Push landing/login switches to history so Back works before sign-in
 function usePublicScreen() {
   const [screen, setScreen] = useState(initialScreen);
 
@@ -82,7 +81,7 @@ export default function App() {
     goTo("landing");
   };
 
-  // Signed-out invitees go to the auth form and come back to the invite afterwards
+  // Signed-out invitees log in first, then come back here
   if (inviteToken && (loggedIn || screen === "landing")) {
     return (
       <InviteAcceptPage

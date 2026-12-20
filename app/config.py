@@ -1,7 +1,4 @@
-"""
-App settings from environment variables. Required secrets fail fast at startup
-instead of falling back to a public default.
-"""
+"""Settings from env vars. Missing or weak secrets stop startup instead of falling back to a default."""
 import os
 import sys
 
@@ -26,7 +23,7 @@ def _require_secret(name: str) -> str:
 JWT_SECRET = _require_secret("JWT_SECRET")
 SESSION_SECRET = _require_secret("SESSION_SECRET")
 
-# Optional: outgoing email (password resets). Without it, development prints reset links to the server log.
+# Optional, for password reset emails. Without it, dev prints reset links to the server log.
 SMTP_HOST = os.getenv("SMTP_HOST")
 SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 SMTP_USER = os.getenv("SMTP_USER")

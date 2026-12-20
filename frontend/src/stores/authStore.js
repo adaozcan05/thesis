@@ -1,8 +1,7 @@
 import { create } from "zustand";
 import { api, setAuthErrorHandler } from "../api";
 
-// After Google/GitHub sign-in the API redirects back with #token=… in the URL
-// fragment, which browsers never send to servers (unlike ?query parameters).
+// OAuth puts the token in the #fragment since browsers never send that to servers
 function takeOAuthToken() {
   const oauthToken = new URLSearchParams(window.location.hash.slice(1)).get("token");
   if (!oauthToken) return;

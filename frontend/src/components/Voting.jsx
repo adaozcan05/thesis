@@ -6,7 +6,6 @@ import Icon from "./Icon";
 
 const CHOICE_LABEL = Object.fromEntries(VOTE_CHOICES.map((c) => [c.id, c.label]));
 
-/** The Buy / Hold / Pass split as one stacked bar, with the counts written out beside it. */
 export function VoteTally({ buy, hold, pass, compact = false }) {
   const parts = [["buy", buy], ["hold", hold], ["pass", pass]];
   const total = buy + hold + pass;
@@ -66,7 +65,6 @@ export function DecisionCard({ decision: d }) {
   );
 }
 
-/** The live ballot on a pitch while it is in the voting stage. */
 export function VotingPanel({ pitchId, onClosed }) {
   const [status, setStatus] = useState(null);
   const [choice, setChoice] = useState(null);

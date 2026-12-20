@@ -1,4 +1,4 @@
-"""Outgoing email. Uses SMTP when configured; otherwise only development can fall back to the server log."""
+"""Outgoing email over SMTP. Without SMTP configured nothing is sent."""
 import logging
 import smtplib
 from email.message import EmailMessage
@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 def send_email(to: str, subject: str, body: str) -> bool:
-    """Send a plain-text email. Returns False if it couldn't be sent."""
+    """Plain text. Returns False if it couldn't be sent."""
     if not config.SMTP_HOST:
         return False
     msg = EmailMessage()

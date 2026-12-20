@@ -103,7 +103,7 @@ TOOL_INSTRUCTIONS = (
 
 
 def _add_section(context_parts: list, total_chars: int, section: str) -> tuple[list, int, bool]:
-    """Add a section to context, respecting the character budget. Returns (parts, total, hit_limit)."""
+    """Appends section, truncated to the char budget. Returns (parts, total, hit_limit)."""
     if total_chars + len(section) > MAX_CONTEXT_CHARS:
         remaining = MAX_CONTEXT_CHARS - total_chars
         if remaining > 200:
@@ -114,11 +114,8 @@ def _add_section(context_parts: list, total_chars: int, section: str) -> tuple[l
 
 
 def build_shared_context(channel_id: int, project_id: int, db: Session, *, user, membership, grants) -> str:
-    """Documents, sticky notes, tasks and other channels' messages from every pitch in the fund.
-
-    Only includes what this user can see and the AI is allowed to read, and
-    stops adding sections once the character budget is used up.
-    """
+    """Docs, notes, tasks and other chats from every pitch in the fund, limited to
+    what this user can see and the AI may read, until the char budget runs out."""
     def visible(items, thread=None):
         items = filter_ai_visible(items, parent_thread=thread)
         return filter_visible(items, user, membership, parent_thread=thread, grants=grants)
@@ -210,6 +207,5 @@ def build_system_prompt(shared_context: str) -> str:
 
 
 def build_openai_messages(system_prompt: str, chat_history) -> list[dict]:
-    """The system prompt followed by the most recent MAX_CHAT_HISTORY messages."""
     history = list(chat_history)[-MAX_CHAT_HISTORY:]
     return [{"role": "system", "content": system_prompt}] + [{"role": m.role, "content": m.content} for m in history]

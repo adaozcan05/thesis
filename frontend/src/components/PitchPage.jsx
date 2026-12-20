@@ -20,7 +20,7 @@ function StagePipeline({ stage, canEdit, onChange }) {
         const state = rejected
           ? (i <= PIPELINE.indexOf("voting") ? "done" : "off")
           : i < current ? "done" : i === current ? "current" : "todo";
-        // A vote decides approval, so "Approved" can't be picked while voting is open
+        // Only the vote can approve while voting is open
         const locked = stage === "voting" && id === "approved";
         return (
           <li key={id} className={`pipeline-step is-${state}`}>

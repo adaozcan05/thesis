@@ -10,7 +10,7 @@ const RANGES = [
   { id: "5y", label: "5Y", long: "5 years" },
 ];
 
-/** A signed percentage move, with an arrow so the direction doesn't rely on colour. */
+// Arrow too, so direction isn't shown by colour alone
 export function Change({ pct, suffix }) {
   if (pct == null) return null;
   const dir = pct > 0 ? "up" : pct < 0 ? "down" : "flat";
@@ -23,7 +23,6 @@ export function Change({ pct, suffix }) {
   );
 }
 
-/** Where the price sits between its 52-week low and high. */
 export function RangeBar({ low, high, value, currency, compact = false }) {
   if (low == null || high == null || value == null || high <= low) return <span className="muted">—</span>;
   const pos = Math.min(100, Math.max(0, ((value - low) / (high - low)) * 100));
@@ -52,8 +51,7 @@ function Stat({ label, wide = false, children }) {
 
 export default function MarketPanel({ ticker }) {
   const [range, setRange] = useState("1y");
-  // Each result is stored with the request it answers, so a late response for a
-  // previous ticker or range is ignored rather than shown.
+  // Results are tagged with their ticker/range so stale responses get ignored
   const [quoteRes, setQuoteRes] = useState({ ticker: null });
   const [historyRes, setHistoryRes] = useState({ key: null });
 
@@ -87,7 +85,7 @@ export default function MarketPanel({ ticker }) {
   const quote = quoteRes.ticker === ticker ? quoteRes.data : null;
   const quoteError = quoteRes.ticker === ticker ? quoteRes.error : null;
   const historyError = historyRes.key === historyKey ? historyRes.error : null;
-  // While a new range loads, keep the previous chart for the same ticker on screen
+  // Keep the old chart up while a new range loads
   const history = historyRes.key?.startsWith(`${ticker}:`) ? historyRes.points : null;
   const historyRange = historyRes.key?.split(":")[1];
 

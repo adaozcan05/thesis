@@ -20,7 +20,7 @@ def _clean_ticker(ticker: str) -> str:
     return ticker
 
 
-# --- Market data (any logged-in user; results are public market data) ---
+# Market data: any logged-in user, it's all public anyway
 
 @router.get("/market/quote/{ticker}", response_model=schemas.QuoteOut)
 @limiter.limit("60/minute")
@@ -56,7 +56,7 @@ def history(request: Request, ticker: str, current_user: CurrentUser,
 @router.get("/market/sec/{ticker}", response_model=schemas.SecReportOut)
 @limiter.limit("30/minute")
 def sec_report(request: Request, ticker: str, current_user: CurrentUser):
-    """Recent SEC filings and reported annual financials. Most non-US listings aren't SEC filers."""
+    """Filings and annual financials. Most non-US listings aren't SEC filers."""
     ticker = _clean_ticker(ticker)
     try:
         report = sec_data.company_report(ticker)
@@ -68,7 +68,7 @@ def sec_report(request: Request, ticker: str, current_user: CurrentUser):
                                 filings=report["filings"], financials=report["financials"])
 
 
-# --- Fund watchlist ---
+# Fund watchlist
 
 def _item_out(item: models.WatchlistItem) -> schemas.WatchlistItemOut:
     return schemas.WatchlistItemOut(

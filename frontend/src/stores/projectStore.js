@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import { api } from "../api";
 
-// Where the user is. view: "home" | "fund" | "pitch" | "document" | "profile" | "admin"
-// tab (inside a fund): "pitches" | "watchlist" | "decisions" | "portfolio"
+// view: "home" | "fund" | "pitch" | "document" | "profile" | "admin"
+// tab (fund only): "pitches" | "watchlist" | "decisions" | "portfolio"
 const HOME = { view: "home", projectId: null, projectName: "", projectRole: null, tab: "pitches", threadId: null, documentId: null };
 const LOCATION_KEYS = Object.keys(HOME);
 
@@ -15,7 +15,7 @@ const useProjectStore = create((set, get) => ({
   history: [],
   ...HOME,
 
-  // Every navigation goes through here so Back always works
+  // All navigation goes through here so goBack works
   navigate: (next) => set((s) => ({ history: [...s.history.slice(-19), location(s)], ...next })),
 
   goBack: () => {

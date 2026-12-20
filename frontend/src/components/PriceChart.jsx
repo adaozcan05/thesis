@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { formatPrice, formatLongDate } from "../format";
 import LineChart from "./LineChart";
 
-/** A single stock's closing prices. */
 export default function PriceChart({ points, currency }) {
   const dates = useMemo(() => points.map((p) => p.date), [points]);
   const series = useMemo(() => [{ id: "close", label: "Close", color: "var(--series-price)", values: points.map((p) => p.close) }], [points]);

@@ -1,11 +1,9 @@
 """
-Capture README screenshots of the demo club.
+README screenshots of the demo club, saved to docs/screenshots/.
 
-Prerequisites: the app running locally and the demo data seeded (python seed.py).
+Needs the app running locally with the demo data seeded (python seed.py):
     pip install -r requirements-dev.txt && python -m playwright install chromium
     python scripts/take_screenshots.py --app http://localhost:5173 --api http://localhost:8000
-
-Screenshots are written to docs/screenshots/.
 """
 import argparse
 from pathlib import Path
@@ -100,8 +98,7 @@ def main():
                 open_pitch(page, "NVIDIA")
                 shot(page, "pitch")
                 section_shot(page, page.locator("section[aria-labelledby=fin-title]"), "financials")
-                # The pitch page scrolls inside its own container, so capture what's on screen
-                # from the top of the section rather than the whole (taller than the window) element
+                # The pitch page scrolls in its own container, so this clips to what's on screen
                 section_shot(page, page.locator(".critique"), "devils-advocate")
 
                 open_fund(page, args.app)

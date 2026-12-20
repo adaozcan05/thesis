@@ -1,12 +1,9 @@
 """drop project brain leftovers
 
-Removes what only the old Project Brain features used: the insights,
-AI snapshot and last-seen tables, the board canvas, the thread status and
-plan fields, and the deprecated is_private flags that visibility replaced.
-
-Databases that ran the old app/migrate.py script may not have all of these,
-so upgrade only drops what exists. Downgrade restores the schema, not the
-dropped data.
+Drops what only the old Project Brain features used: the insights, AI snapshot
+and last-seen tables, the board canvas, thread status/plan fields and the old
+is_private flags. Databases from app/migrate.py may not have all of these, so
+upgrade only drops what exists. Downgrade restores the schema, not the data.
 
 Revision ID: 4f3955e5efea
 Revises: c4853d6c07af

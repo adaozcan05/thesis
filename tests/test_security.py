@@ -1,7 +1,4 @@
-"""
-Regression tests for the security review findings. Each test tries the attack
-that used to work and asserts it now fails.
-"""
+"""Regression tests from the security review. Each one retries an attack that used to work."""
 import base64
 import json
 import logging
@@ -25,7 +22,7 @@ def _private_channel(fund):
     return ch["id"], msg["id"]
 
 
-# --- Password reset (was: anyone could take over any account) ---
+# Password reset: anyone used to be able to take over any account
 
 def test_forgot_password_never_returns_the_token(fund, client, caplog):
     owner = fund["owner"]
@@ -35,7 +32,7 @@ def test_forgot_password_never_returns_the_token(fund, client, caplog):
     assert known.status_code == unknown.status_code == 200
     assert known.json() == unknown.json()  # doesn't reveal whether the email is registered
     assert "reset_token" not in known.text
-    # In development the link goes to the server log, which only the developer sees
+    # dev only: the link goes to the server log instead
     assert any("reset_token=" in rec.getMessage() for rec in caplog.records)
 
 
@@ -50,7 +47,7 @@ def test_reset_link_from_the_log_works_once(fund, client, caplog):
     assert client.post("/auth/login", json={"email": owner.email, "password": "a-new-long-password"}).status_code == 200
 
 
-# --- Tokens and secrets ---
+# Tokens and secrets
 
 def test_forged_or_unsigned_tokens_are_rejected(fund, client):
     claims = {"sub": str(fund["owner"].id), "exp": datetime.now(UTC) + timedelta(hours=1)}
@@ -59,7 +56,7 @@ def test_forged_or_unsigned_tokens_are_rejected(fund, client):
     def b64(obj):
         return base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b"=").decode()
 
-    # "alg": "none" means no signature at all; it must never be accepted
+    # alg "none" means unsigned, must never be accepted
     unsigned = f"{b64({'alg': 'none', 'typ': 'JWT'})}.{b64({'sub': str(fund['owner'].id), 'exp': 9999999999})}."
     for token in (forged, unsigned):
         assert client.get("/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
@@ -71,7 +68,7 @@ def test_app_refuses_to_start_with_a_weak_secret():
     assert r.returncode != 0 and "JWT_SECRET" in r.stdout
 
 
-# --- Private items (was: visible through side doors) ---
+# Private items: used to leak through side doors
 
 def test_private_channel_is_hidden_from_other_members(fund):
     member = fund["member"]
@@ -111,7 +108,7 @@ def test_cannot_add_items_to_a_pitch_you_cannot_see(fund):
     assert member.post(f"/threads/{secret['id']}/channels", json={"name": "x", "type": "note"}).status_code in (403, 404)
 
 
-# --- Messages (was: any editor could edit or delete anyone's) ---
+# Messages: any editor used to be able to edit or delete anyone's
 
 def test_only_the_author_edits_and_admins_or_author_delete(fund):
     owner, member = fund["owner"], fund["member"]
@@ -125,7 +122,7 @@ def test_only_the_author_edits_and_admins_or_author_delete(fund):
     assert owner.delete(f"/messages/{members_msg['id']}").status_code == 204  # owner is an admin
 
 
-# --- Members and invites ---
+# Members and invites
 
 def test_user_search_does_not_list_strangers(fund, make_user):
     stranger = make_user("stranger")
@@ -166,7 +163,7 @@ def test_pitch_owner_must_be_a_fund_member(fund, make_user):
     assert r.status_code == 422
 
 
-# --- Platform ---
+# Platform
 
 def test_login_is_rate_limited(client):
     limiter.enabled = True

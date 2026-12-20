@@ -1,17 +1,13 @@
 """
-Company filings and reported financials from SEC EDGAR (free, no API key).
+Filings and reported annual financials from SEC EDGAR (free, no API key).
 
-- Ticker -> CIK (the SEC's company id) via EDGAR's entity search.
-- Recent filings (10-K, 10-Q, 8-K, 20-F, 6-K) with links to the documents.
-- Annual financials from XBRL "company facts": what the company reported in
-  its annual reports, not estimates. Both US GAAP and IFRS tags are read, so
-  foreign filers such as ASML (20-F) work too.
+Financials come from XBRL company facts, i.e. what was actually reported, not
+estimates. IFRS tags are read as well as US GAAP so 20-F filers like ASML work,
+but most non-US listings (RR.L, MC.PA) don't file with the SEC at all.
 
-Only companies that file with the SEC are covered; most non-US listings
-(e.g. RR.L, MC.PA) are not. The SEC asks apps to identify themselves in the
-User-Agent; set SEC_USER_AGENT (e.g. "Thesis app you@example.com") to
-include a contact address. Responses are cached to stay well within the
-SEC's 10-requests-per-second fair-access limit.
+The SEC wants apps to identify themselves in the User-Agent, so set
+SEC_USER_AGENT to something with a contact address. Responses are cached to
+stay well under its 10 requests/second limit.
 """
 import logging
 import os
@@ -38,7 +34,7 @@ FILING_FORMS = {
 ANNUAL_REPORT_FORMS = ("10-K", "20-F", "40-F")
 YEARS = 4  # fiscal years shown
 
-# (key, label, kind, candidate tags in priority order). kind: "flow" (over a year) or "instant" (at year end)
+# (key, label, kind, tags in priority order). "flow" is over a year, "instant" at year end
 METRICS = [
     ("revenue", "Revenue", "flow", ["us-gaap:Revenues", "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
                                    "us-gaap:SalesRevenueNet", "ifrs-full:Revenue"]),
@@ -115,7 +111,7 @@ def get_filings(cik: int, limit: int = 12) -> list[dict]:
         return out
 
     filings = _cached(("sec-filings", cik), 3600, fetch)
-    # The latest annual report is what analysts reach for first, so it always leads the list
+    # Latest annual report always goes first, it's what people look for
     annual = next((f for f in filings if f["form"] in ANNUAL_REPORT_FORMS), None)
     rest = [f for f in filings if f is not annual]
     return ([annual] if annual else []) + rest[: limit - (1 if annual else 0)]
@@ -127,9 +123,8 @@ ANNUAL_FORMS = ("10-K", "20-F", "40-F")
 def _annual_values(fact: dict, kind: str) -> tuple[str, dict[str, float]] | None:
     """(unit, {fiscal-year end date: value}) from annual reports.
 
-    Flows must cover roughly a full year (annual reports also contain
-    quarterly figures). When several filings report the same period, e.g. a
-    prior-year comparative, the most recently filed value wins.
+    Flows must span about a year, since annual reports include quarterly figures
+    too. If a period is reported more than once, the latest filing wins.
     """
     for unit, rows in fact.get("units", {}).items():
         by_end: dict[str, tuple[float, str]] = {}
@@ -151,12 +146,11 @@ def _annual_values(fact: dict, kind: str) -> tuple[str, dict[str, float]] | None
 
 
 def get_financials(cik: int) -> dict:
-    """Last few fiscal years of reported figures, plus a few derived ratios.
+    """Last few fiscal years of reported figures plus some derived ratios.
 
-    Columns are fiscal years, identified by their end date (NVIDIA's year
-    ends in January, Microsoft's in June). For each figure, the first tag in
-    METRICS priority order that has a value for that year is used, because
-    companies switch tags over time.
+    Years are keyed by end date since they don't all end in December (NVIDIA:
+    January, Microsoft: June). Companies switch tags over time, so each year
+    takes the first tag in METRICS that has a value.
     """
     def fetch():
         data = _get_json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json")

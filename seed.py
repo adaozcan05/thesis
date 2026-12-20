@@ -1,18 +1,12 @@
 """
-Seed script: creates a demo investment club with pitches at every stage.
+Seeds a demo investment club with pitches at every stage.
 
-Usage:
-  python seed.py                         # uses http://localhost:8000
-  python seed.py http://localhost:8001
+    python seed.py [api_url]    # default http://localhost:8000
 
-The demo login defaults to demo.analyst@example.com / demo1234. Four more
-demo members (see MEMBERS) are created so pitches can be voted on.
-Override with SEED_EMAIL and SEED_PASSWORD environment variables.
-
-The pitch content is illustrative demo data written for this app, not
-investment research. Figures are labelled as team estimates. Vote prices are
-captured when the seed runs, so "since decision" returns start near zero;
-portfolio positions are backdated so the performance chart has history.
+Demo login is demo.analyst@example.com / demo1234 (override with SEED_EMAIL
+and SEED_PASSWORD). The pitches are made-up demo content, not investment research.
+Vote prices are taken when the seed runs, so "since decision" returns start
+near zero, but positions are backdated so the performance chart has history.
 """
 
 import os
@@ -26,7 +20,7 @@ EMAIL = os.getenv("SEED_EMAIL", "demo.analyst@example.com")
 PASSWORD = os.getenv("SEED_PASSWORD", "demo1234")
 DISPLAY_NAME = "Demo Analyst"
 FUND_NAME = "Demo Investment Club"
-# Other club members, so pitches can be voted on. Same password as the demo user.
+# So there's someone to vote. Same password as the demo user.
 MEMBERS = [
     ("priya.demo@example.com", "Priya"),
     ("tom.demo@example.com", "Tom"),
@@ -42,7 +36,6 @@ def auth_header(token):
 
 
 def register_or_login(email=EMAIL, name=DISPLAY_NAME):
-    """Register a user, or log in if they already exist."""
     r = client.post("/auth/register", json={
         "email": email, "password": PASSWORD, "display_name": name
     })
@@ -63,7 +56,7 @@ def add_member(h, fund_id, email):
 
 
 def run_vote(pitch_id, ballots, admin_h, note=None, then_stage=None, close=True):
-    """Move a pitch to voting, cast each (headers, choice, comment) ballot, then close the vote."""
+    """ballots are (headers, choice, comment) tuples."""
     client.patch(f"/threads/{pitch_id}", json={"stage": "voting"}, headers=admin_h).raise_for_status()
     for voter_h, choice, comment in ballots:
         body = {"choice": choice}
@@ -117,7 +110,7 @@ def create_note(h, pitch_id, text, color="yellow"):
 
 
 def create_notes_channel(h, pitch_id, name, messages):
-    """A 'note' channel stores team discussion without triggering AI replies."""
+    """'note' channels hold team discussion and don't trigger AI replies."""
     r = client.post(f"/threads/{pitch_id}/channels", json={"name": name, "type": "note"}, headers=h)
     r.raise_for_status()
     for text in messages:
@@ -129,7 +122,7 @@ def days_ago(n):
 
 
 def open_position(h, fund_id, pitch_id, weight, entry_date, exit_date=None):
-    """Record a (backdated) paper position; closing it moves the pitch to 'closed'."""
+    """Closing the position also moves the pitch to 'closed'."""
     r = client.post(f"/projects/{fund_id}/positions",
                     json={"thread_id": pitch_id, "weight": weight, "entry_date": entry_date}, headers=h)
     r.raise_for_status()
@@ -153,7 +146,7 @@ def seed():
     print(f"  Added {len(MEMBERS)} members")
     print("\n[Pitches]")
 
-    # --- In portfolio: a complete pitch that went all the way ---
+    # In portfolio: went all the way
     asml = create_pitch(
         h, fund, "ASML Holding", "ASML", "long", stage="in_portfolio",
         thesis=(
@@ -200,7 +193,7 @@ def seed():
     ], h, note="Approved at 10% of the paper portfolio. Review after next earnings.")
     open_position(h, fund, asml, 10, days_ago(280))
 
-    # --- Voting: memo complete, waiting for the committee ---
+    # Voting: memo done, waiting on the committee
     nvda = create_pitch(
         h, fund, "NVIDIA", "NVDA", "long", stage="researching",
         thesis=(
@@ -232,7 +225,7 @@ def seed():
         (tom, "hold", "Great company, priced for perfection"),
     ], h, close=False)
 
-    # --- Researching: work in progress, memo partly written ---
+    # Researching: memo half written
     lvmh = create_pitch(
         h, fund, "LVMH Moët Hennessy Louis Vuitton", "MC.PA", "long", stage="researching",
         thesis=(
@@ -249,11 +242,11 @@ def seed():
         "Earnings call transcripts suggest the top-end client is holding up. Need numbers.",
     ])
 
-    # --- Idea: just a ticker and a hunch ---
+    # Idea: just a ticker and a hunch
     rr = create_pitch(h, fund, "Rolls-Royce Holdings", "RR.L", "long", stage="idea")
     create_note(h, rr, "Turnaround story: is the re-rating finished or just starting? Needs a proper look.")
 
-    # --- Rejected: the club said no, and the reasoning is on record ---
+    # Rejected, with the reasoning on record
     pton = create_pitch(
         h, fund, "Peloton Interactive", "PTON", "short", stage="rejected",
         thesis="- Post-pandemic demand reset; subscriber growth unlikely to cover hardware losses.",
@@ -270,7 +263,7 @@ def seed():
         (james, "pass", "Takeover risk caps the downside"),
     ], h, note="Thesis is fine, but a crowded short isn't worth the risk for the club.")
 
-    # --- Closed: a past position the club exited ---
+    # Closed: a position the club has exited
     ulvr = create_pitch(
         h, fund, "Unilever", "ULVR.L", "long", stage="researching",
         thesis="- Portfolio simplification and margin recovery under new management.",

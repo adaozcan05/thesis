@@ -6,12 +6,12 @@ import Icon from "./Icon";
 
 const SEVERITY = { high: "High", medium: "Medium", low: "Low" };
 
-/** The AI plays the most sceptical committee member and attacks the thesis. Saved on the pitch for the team. */
+// AI pokes holes in the thesis; the result is saved on the pitch
 export default function DevilsAdvocate({ pitchId, hasMemo, canEdit, onTaskAdded }) {
-  const [critique, setCritique] = useState(undefined); // undefined while loading, null when there is none yet
+  const [critique, setCritique] = useState(undefined); // undefined = loading, null = none yet
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
-  const [added, setAdded] = useState({}); // question or research item -> true once it's a task
+  const [added, setAdded] = useState({}); // items already turned into tasks
 
   useEffect(() => {
     let cancelled = false;

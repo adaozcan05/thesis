@@ -1,11 +1,9 @@
 """sync schema with models
 
-Brings the schema up to date with app/models.py: access control columns,
-item_access, GitHub integration and calendar assignees. Replaces the old
-app/migrate.py script.
-
-Databases that already ran app/migrate.py have some of these objects, so
-every step checks the live schema first and only creates what is missing.
+Catches up with app/models.py (access control columns, item_access, GitHub
+integration, calendar assignees) and replaces the old app/migrate.py script.
+Databases that ran migrate.py already have some of this, so every step checks
+the live schema first.
 
 Revision ID: 841ace92142b
 Revises: 6747a8ba0dca
@@ -69,7 +67,7 @@ def upgrade() -> None:
     """Upgrade schema."""
     tables = _tables()
 
-    # --- Access control columns ---
+    # Access control columns
     for table in ACCESS_TABLES:
         cols = _columns(table)
         if "visibility" not in cols:
@@ -93,7 +91,7 @@ def upgrade() -> None:
                 f"WHERE is_private = TRUE AND visibility = 'all'"
             )
 
-    # --- item_access (per-item invite lists) ---
+    # item_access (per-item invite lists)
     if "item_access" not in tables:
         op.create_table(
             "item_access",
@@ -117,7 +115,7 @@ def upgrade() -> None:
     _ensure_index("ix_item_access_id", "item_access", ["id"])
     _ensure_index("ix_item_access_user", "item_access", ["user_id"])
 
-    # --- GitHub integration ---
+    # GitHub integration
     if "github_connections" not in tables:
         op.create_table(
             "github_connections",
@@ -159,7 +157,7 @@ def upgrade() -> None:
     _ensure_index("ix_github_commits_id", "github_commits", ["id"])
     _ensure_index("ix_github_commits_project_id", "github_commits", ["project_id"])
 
-    # --- Calendar event assignees ---
+    # Calendar event assignees
     if "calendar_event_assignees" not in tables:
         op.create_table(
             "calendar_event_assignees",
@@ -173,15 +171,15 @@ def upgrade() -> None:
         )
     _ensure_index("ix_calendar_event_assignees_id", "calendar_event_assignees", ["id"])
 
-    # --- migrate.py re-created this index after 432543887488 dropped it ---
+    # migrate.py re-created this index after 432543887488 dropped it
     if "ix_oauth_accounts_user_id" in _indexes("oauth_accounts"):
         op.drop_index("ix_oauth_accounts_user_id", table_name="oauth_accounts")
 
-    # --- users.email: the unique index ix_users_email already enforces this ---
+    # users.email is already unique through ix_users_email
     if "users_email_key" in _uniques("users"):
         op.drop_constraint("users_email_key", "users", type_="unique")
 
-    # --- Data fixes carried over from app/migrate.py ---
+    # Data fixes carried over from app/migrate.py
     op.execute("UPDATE project_members SET role = 'editor' WHERE role = 'member'")
     op.execute(
         "UPDATE users SET is_global_admin = TRUE "

@@ -92,7 +92,7 @@ def delete_thread(request: Request, thread_id: int, current_user: CurrentUser, d
 
 
 def _company_data_context(ticker: str | None) -> str:
-    """Market stats and SEC-reported financials for the AI. Never blocks the request if a source is down."""
+    """Market stats and SEC financials for the AI. A source being down just leaves it out."""
     if not ticker:
         return ""
     parts = []
@@ -126,7 +126,7 @@ def _with_company_data(context: str, ticker: str | None) -> str:
 
 
 def _thread_context(thread, current_user, membership, grants, db) -> str:
-    """Text of everything in a thread that this user may see and the AI may read."""
+    """Everything in the thread this user can see and the AI may read, as text."""
     def visible(items):
         items = filter_ai_visible(items, parent_thread=thread)
         return filter_visible(items, current_user, membership, parent_thread=thread, grants=grants)
@@ -178,7 +178,7 @@ PITCH_DRAFT_PROMPT = (
 @router.post("/threads/{thread_id}/pitch/draft", response_model=schemas.PitchDraftOut)
 @limiter.limit("6/minute")
 def draft_pitch(request: Request, thread_id: int, current_user: CurrentUser, db: SessionDep):
-    """AI-draft the pitch sections from the team's research. Returns the draft without saving it."""
+    """Drafts the memo sections from the team's research. Doesn't save anything."""
     thread, _, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
     grants = load_user_grants(db, current_user.id)
     require_edit(thread, current_user, membership, grants=grants)
@@ -241,7 +241,7 @@ def get_critique(request: Request, thread_id: int, current_user: CurrentUser, db
 @router.post("/threads/{thread_id}/pitch/critique", response_model=schemas.CritiqueOut)
 @limiter.limit("6/minute")
 def run_critique(request: Request, thread_id: int, current_user: CurrentUser, db: SessionDep):
-    """Devil's advocate: the AI attacks the thesis. The result is saved on the pitch for the whole team."""
+    """Devil's advocate pass on the thesis. Saved on the pitch so the whole team sees it."""
     thread, _, membership = _get_project_for_thread(thread_id, current_user, db, "editor")
     grants = load_user_grants(db, current_user.id)
     require_edit(thread, current_user, membership, grants=grants)

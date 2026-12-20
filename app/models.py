@@ -107,7 +107,7 @@ class Message(Base):
     channel_id = Column(Integer, ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
     role = Column(String(20), nullable=False, default="user")  # "user" or "assistant"
     content = Column(Text, nullable=False)
-    # Who wrote a "user" message (null for AI replies and for messages from before this column existed)
+    # null for AI replies and for messages older than this column
     author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
@@ -262,7 +262,7 @@ class ItemAccess(Base):
 
 
 class WatchlistItem(Base):
-    """A ticker the fund is keeping an eye on but hasn't pitched yet."""
+    """A ticker the fund is watching but hasn't pitched yet."""
     __tablename__ = "watchlist_items"
     __table_args__ = (UniqueConstraint("project_id", "ticker", name="uq_watchlist_project_ticker"),)
     id = Column(Integer, primary_key=True, index=True)
@@ -276,7 +276,6 @@ class WatchlistItem(Base):
 
 
 class PitchVote(Base):
-    """One member's vote on a pitch while it is in the voting stage."""
     __tablename__ = "pitch_votes"
     __table_args__ = (UniqueConstraint("thread_id", "user_id", name="uq_pitch_vote_thread_user"),)
     id = Column(Integer, primary_key=True, index=True)
@@ -291,7 +290,7 @@ class PitchVote(Base):
 
 
 class PitchDecision(Base):
-    """The record of a closed vote. Votes are snapshotted here, so a pitch can be re-voted later."""
+    """A closed vote. Ballots are copied here so the pitch can be re-voted later."""
     __tablename__ = "pitch_decisions"
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -315,11 +314,10 @@ class PitchDecision(Base):
 
 
 class Position(Base):
-    """A paper-portfolio position opened from an approved pitch.
+    """A paper position opened from an approved pitch.
 
-    Weight is the share of the fund's starting capital put into the position.
-    Prices are not stored: returns are computed from market history at the
-    entry and exit dates, so they stay correct after stock splits.
+    No prices stored: returns come from price history at the entry and exit
+    dates, so stock splits don't throw them off.
     """
     __tablename__ = "positions"
     id = Column(Integer, primary_key=True, index=True)

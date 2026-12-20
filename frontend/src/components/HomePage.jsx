@@ -40,7 +40,7 @@ function MarketStrip() {
   );
 }
 
-// Pitch counts per fund, loaded after the list so a slow fund never blocks the page
+// Loaded separately so one slow fund doesn't hold up the page
 function useFundCounts(projects) {
   const [counts, setCounts] = useState({});
   useEffect(() => {

@@ -1,12 +1,10 @@
 """
 Pitch voting and the fund's decision log.
 
-While a pitch is in the "voting" stage, members (editor and above) cast Buy,
-Hold or Pass. Individual choices stay hidden until the vote closes so nobody
-anchors on the first vote. An admin closes the vote: it passes when more
-than half of the votes cast are Buy. Closing snapshots the ballots and the
-share price into a PitchDecision, deletes the live votes (so the pitch can be
-re-voted later) and moves the pitch to approved or rejected.
+Editors and up vote Buy/Hold/Pass while a pitch is in "voting". Choices stay
+hidden until the vote closes so nobody anchors on the first one. An admin
+closes it (majority Buy passes), which saves ballots and share price to a
+PitchDecision and clears the live votes so the pitch can be re-voted later.
 """
 from fastapi import APIRouter, HTTPException, Request
 
@@ -136,7 +134,7 @@ def pitch_decisions(request: Request, thread_id: int, current_user: CurrentUser,
 
 @router.get("/projects/{project_id}/decisions", response_model=list[schemas.DecisionOut])
 def fund_decisions(request: Request, project_id: int, current_user: CurrentUser, db: SessionDep):
-    """The fund's decision log, newest first, limited to pitches this user can see."""
+    """Newest first, only for pitches this user can see."""
     _, membership = _require_role(project_id, current_user, db, "viewer")
     rows = (db.query(models.PitchDecision).filter(models.PitchDecision.project_id == project_id)
             .order_by(models.PitchDecision.created_at.desc()).all())

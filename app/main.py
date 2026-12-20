@@ -53,7 +53,7 @@ def _rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JS
 
 
 class SafeErrorMiddleware(BaseHTTPMiddleware):
-    """Return a generic 500 for unhandled exceptions so stack traces never reach the client."""
+    """Generic 500 for anything unhandled so stack traces don't reach the client."""
     async def dispatch(self, request, call_next):
         try:
             return await call_next(request)

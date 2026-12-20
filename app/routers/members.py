@@ -132,8 +132,8 @@ def transfer_ownership(request: Request, project_id: int, payload: schemas.Trans
 
 @router.get("/users/search", response_model=list[schemas.UserSearchOut])
 def search_users(request: Request, q: str, current_user: CurrentUser, db: SessionDep):
-    """People you share a fund with whose email matches, plus anyone whose email you type exactly.
-    Partial matches across all users would let anyone harvest every registered email."""
+    """Partial matches only among people you share a fund with, otherwise exact email only.
+    Partial matching across all users would let anyone scrape every registered email."""
     q = (q or "").strip()
     if len(q) < 2:
         return []

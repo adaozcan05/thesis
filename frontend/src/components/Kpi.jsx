@@ -1,4 +1,3 @@
-/** One headline figure: a small label, the number, and an optional note underneath. */
 export default function Kpi({ label, value, note, tone }) {
   return (
     <div className="kpi">

@@ -1,9 +1,7 @@
 """
-API test setup: a throwaway Postgres database (thesis_test) on the same server
-as DATABASE_URL, migrated with Alembic, so tests never touch dev data.
-
-Requires the database from docker-compose.yml to be running. Pure unit tests
-(test_portfolio.py) don't use these fixtures.
+API tests run against a throwaway database (thesis_test) on the same Postgres
+server as DATABASE_URL, so dev data is never touched. Needs the docker-compose
+database running. test_portfolio.py doesn't use any of this.
 """
 import os
 import uuid

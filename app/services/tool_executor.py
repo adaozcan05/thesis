@@ -10,8 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 class ToolExecutionContext:
-    """Holds everything needed to execute tools on behalf of a user."""
-
     def __init__(self, db: Session, user: models.User, thread_id: int, project_id: int):
         self.db = db
         self.user = user
@@ -20,7 +18,7 @@ class ToolExecutionContext:
 
 
 def execute_tool(name: str, arguments: dict, ctx: ToolExecutionContext) -> dict:
-    """Execute a single tool call. Returns {success, result, data, action_type}."""
+    """Returns {success, result, data, action_type}."""
     handlers = {
         "create_task": _create_task,
         "update_task": _update_task,

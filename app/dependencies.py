@@ -16,7 +16,7 @@ def _require_role(
     db: Session,
     min_role: str = "viewer",
 ) -> tuple[models.Project, models.ProjectMember]:
-    """Verify user has at least `min_role` on this project. Returns (project, membership)."""
+    """Returns (project, membership). Non-members get a 404, same as a missing project."""
     project = db.get(models.Project, project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -39,7 +39,7 @@ def _require_role(
 
 
 def _get_project_for_thread(thread_id: int, user: models.User, db: Session, min_role: str = "viewer"):
-    """Look up thread, then check project role. Returns (thread, project, membership)."""
+    """Returns (thread, project, membership)."""
     thread = db.get(models.Thread, thread_id)
     if not thread:
         raise HTTPException(status_code=404, detail="Thread not found")
@@ -48,7 +48,7 @@ def _get_project_for_thread(thread_id: int, user: models.User, db: Session, min_
 
 
 def _get_project_for_channel(channel_id: int, user: models.User, db: Session, min_role: str = "viewer"):
-    """Look up channel -> thread -> project role. Returns (channel, project, membership)."""
+    """Returns (channel, project, membership)."""
     channel = db.get(models.Channel, channel_id)
     if not channel:
         raise HTTPException(status_code=404, detail="Channel not found")

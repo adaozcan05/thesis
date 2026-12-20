@@ -1,19 +1,16 @@
 """
-Paper-portfolio performance against a benchmark.
+Paper-portfolio performance vs a benchmark. No I/O here so it's easy to test.
 
-Model: the fund starts with capital indexed to 100. Each position puts
-`weight`% of that capital into a stock on its entry date and, if closed,
-takes it out on its exit date. Uninvested capital is cash earning nothing.
+The fund starts at 100. Each position puts weight% of that starting capital
+into a stock on its entry date (and takes it out on exit); the rest is cash
+earning nothing:
 
-    fund(t)      = 100 × (1 + Σ weightᵢ/100 × rᵢ(t))
-    benchmark(t) = 100 × (1 + Σ weightᵢ/100 × bᵢ(t))
+    fund(t)      = 100 * (1 + sum(w_i/100 * r_i(t)))
+    benchmark(t) = 100 * (1 + sum(w_i/100 * b_i(t)))
 
-rᵢ(t) is the position's price return from entry to min(t, exit), negated
-for shorts; bᵢ(t) is the benchmark's return over the same dates. So the
-benchmark line answers "what if every allocation had gone into the index
-instead?". Returns are in each stock's own currency (FX is ignored).
-
-This module is pure (no I/O) so it can be unit-tested.
+r_i(t) is the price return from entry to min(t, exit), negated for shorts, and
+b_i(t) is the index return over the same dates, i.e. "what if every allocation
+had gone into the index instead". Returns are in the stock's own currency, no FX.
 """
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
@@ -48,7 +45,7 @@ class Series:
         self.values = [v for _, v in closes]
 
     def on_or_after(self, d: date) -> tuple[date, float] | None:
-        """Entry: the first close on or after the entry date."""
+        """First close on or after d (entry price)."""
         i = bisect_left(self.dates, d)
         return (self.dates[i], self.values[i]) if i < len(self.values) else None
 
@@ -65,7 +62,7 @@ def _ret(series: Series, entry: date, end: date) -> tuple[float | None, float | 
     if start is None or end < entry:
         return (start[1] if start else None), None, None
     if last is None or last[0] < start[0]:
-        # The entry trade hasn't printed yet (weekend or local holiday): no move so far
+        # Entry close isn't in yet (weekend or local holiday), so no move so far
         return start[1], start[1], 0.0
     return start[1], last[1], last[1] / start[1] - 1
 

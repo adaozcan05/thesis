@@ -26,18 +26,12 @@ function formatAxisDate(s, spanDays) {
 }
 
 
-/**
- * Line chart for one or more series sharing the same dates.
- *
- * series: [{ id, label, color, values: number[] }]  (values align with `dates`)
- * dates:  ["YYYY-MM-DD", ...]
- * The first series gets a light area wash when `area` is set. Hover or use the
- * arrow keys to read every series at a date; `summary` is read by screen readers.
- */
+// series: [{ id, label, color, values }], values line up with dates ("YYYY-MM-DD")
+// area shades under the first series; summary is the screen reader text
 export default function LineChart({ dates, series, formatValue, formatTick = formatValue, area = false, baseline, summary }) {
   const wrapRef = useRef(null);
   const [width, setWidth] = useState(0);
-  const [active, setActive] = useState(null); // index into dates (parent remounts us when data changes)
+  const [active, setActive] = useState(null); // hovered index; parent remounts on new data
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -119,7 +113,7 @@ export default function LineChart({ dates, series, formatValue, formatTick = for
             </text>
           ))}
           {geo.areaPath && <path className="chart-area" d={geo.areaPath} style={{ fill: series[0].color }} />}
-          {/* Draw later series first so the primary series sits on top */}
+          {/* reversed so the first series ends up on top */}
           {[...series].reverse().map((s) => {
             const i = series.indexOf(s);
             return <path key={s.id} className="chart-line" d={geo.paths[i]} style={{ stroke: s.color }} />;

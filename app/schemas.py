@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-# --- Auth ---
+# Auth
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -57,7 +57,7 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=8, max_length=128)
 
 
-# --- Funds, members and invites ---
+# Funds, members and invites
 
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -134,7 +134,7 @@ class InvitePublicOut(BaseModel):
     status: str
 
 
-# --- Admin ---
+# Admin
 
 class AdminUserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -156,7 +156,7 @@ class AdminStatsOut(BaseModel):
     total_messages: int = 0
 
 
-# --- Item permissions ---
+# Item permissions
 
 class VisibilityUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -190,7 +190,7 @@ class AiAccessUpdate(BaseModel):
     ai_access: bool
 
 
-# --- Pitches ---
+# Pitches
 
 Ticker = Field(None, min_length=1, max_length=12, pattern=r"^[A-Za-z0-9.\-]+$")
 PitchSection = Field(None, max_length=10_000)
@@ -262,7 +262,7 @@ class PitchDraftOut(BaseModel):
     valuation: str
 
 
-# --- Channels and messages ---
+# Channels and messages
 
 class ChannelCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -340,7 +340,7 @@ class AttachmentOut(BaseModel):
     created_at: datetime
 
 
-# --- Sticky notes, tasks and documents ---
+# Sticky notes, tasks and documents
 
 class StickyNoteCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
@@ -427,7 +427,7 @@ class DocumentOut(BaseModel):
 
 
 class PitchOut(BaseModel):
-    """A pitch with the research attached to it, for the fund's pitch list."""
+    """A pitch plus its research, for the fund's pitch list."""
     id: int
     title: str
     owner_id: int | None = None
@@ -455,7 +455,7 @@ class PitchListOut(BaseModel):
     threads: list[PitchOut] = []
 
 
-# --- Market data & watchlist ---
+# Market data and watchlist
 
 TICKER_PATTERN = r"^[A-Za-z0-9.\-^=]{1,12}$"
 
@@ -505,7 +505,7 @@ class WatchlistItemOut(BaseModel):
     created_at: datetime
 
 
-# --- Voting & decisions ---
+# Voting and decisions
 
 VoteChoice = Literal["buy", "hold", "pass"]
 
@@ -564,7 +564,7 @@ class DecisionOut(BaseModel):
     created_at: datetime
 
 
-# --- Portfolio ---
+# Portfolio
 
 class PositionOpen(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -619,7 +619,7 @@ class PortfolioOut(BaseModel):
     data_warnings: list[str] = []
 
 
-# --- SEC filings & reported financials ---
+# SEC filings and reported financials
 
 class SecFiling(BaseModel):
     form: str

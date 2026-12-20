@@ -76,7 +76,7 @@ def revoke_invite(request: Request, project_id: int, invite_id: int, current_use
 
 @router.get("/invites/{token}", response_model=schemas.InvitePublicOut)
 def get_invite_info(request: Request, token: str, db: SessionDep):
-    """Public endpoint: returns invite info without requiring auth."""
+    """Public, no login required."""
     invite = db.query(models.ProjectInvite).filter(models.ProjectInvite.token == token).first()
     if not invite:
         raise HTTPException(status_code=404, detail="Invite not found")
@@ -110,7 +110,7 @@ def accept_invite(request: Request, token: str, current_user: CurrentUser, db: S
         db.commit()
         raise HTTPException(status_code=400, detail="Invite has expired")
     if invite.email.strip().lower() != current_user.email.strip().lower():
-        # A forwarded or leaked invite link must not let someone else join
+        # A forwarded or leaked link shouldn't let someone else join
         raise HTTPException(status_code=403, detail=f"This invite was sent to {invite.email}. Log in with that address to accept it.")
     existing = (
         db.query(models.ProjectMember)

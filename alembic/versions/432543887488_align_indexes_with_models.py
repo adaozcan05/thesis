@@ -21,9 +21,8 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     """Upgrade schema.
 
-    Databases originally built by the old app/migrate.py script had these
-    indexes in a different shape. A database built from the initial revision
-    already matches the models, so every step is conditional.
+    Databases built by the old app/migrate.py have these indexes in a different
+    shape, ones built from the initial revision already match. Hence the checks.
     """
     insp = sa.inspect(op.get_bind())
     oauth_indexes = {ix["name"] for ix in insp.get_indexes("oauth_accounts")}

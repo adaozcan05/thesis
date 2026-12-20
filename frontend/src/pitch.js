@@ -1,4 +1,4 @@
-// Shared vocabulary for stock pitches (threads with a ticker, direction and stage).
+// A pitch is a thread with a ticker, direction and stage
 
 export const STAGES = [
   { id: "idea", label: "Idea" },
@@ -16,7 +16,7 @@ export function stageMeta(id) {
   return STAGE_BY_ID[id] || STAGE_BY_ID.idea;
 }
 
-// The main path a pitch moves along; "rejected" branches off after voting.
+// "rejected" branches off after voting
 export const PIPELINE = ["idea", "researching", "voting", "approved", "in_portfolio", "closed"];
 
 export const SECTIONS = [

@@ -18,7 +18,7 @@ function fiscalLabel(periodEnd) {
   return { year: `FY${String(y).slice(2)}`, end: `to ${month} ${y}` };
 }
 
-/** Reported annual financials and recent filings from SEC EDGAR. */
+// Data comes from SEC EDGAR
 export default function SecPanel({ ticker }) {
   const [res, setRes] = useState({ ticker: null });
   const [showAll, setShowAll] = useState(false);
